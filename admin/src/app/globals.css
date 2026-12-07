@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 43% 97%; /* #F5F7FB Soft White */
+    --foreground: 217 55% 18%; /* #142746 Navy Blue */
+    --card: 0 0% 100%;
+    --card-foreground: 217 55% 18%;
+    --primary: 35 100% 47%; /* #F28C00 Brand Orange */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 62% 37%; /* #24569A Royal Blue */
+    --secondary-foreground: 0 0% 100%;
+    --muted: 220 30% 94%;
+    --muted-foreground: 217 20% 46%;
+    --border: 220 22% 89%;
+    --input: 220 20% 85%;
+    --ring: 215 62% 37%;
+    --radius: 0.375rem; /* Crisp 6px enterprise radius */
+  }
+
+  .dark {
+    --background: 217 55% 9%;
+    --foreground: 220 33% 96%;
+    --card: 217 48% 13%;
+    --card-foreground: 220 33% 96%;
+    --primary: 35 100% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 62% 45%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 217 38% 18%;
+    --muted-foreground: 217 20% 65%;
+    --border: 217 32% 22%;
+    --input: 217 32% 24%;
+    --ring: 35 100% 50%;
+  }
+
+  body {
+    @apply bg-[#F5F7FB] dark:bg-background text-[#142746] dark:text-foreground antialiased selection:bg-[#F28C00]/20 selection:text-[#142746];
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 39, 70, 0.22);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 39, 70, 0.4);
+}

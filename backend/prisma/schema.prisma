@@ -1,0 +1,561 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  superadmin
+  admin
+  salescrm
+  crmuser
+  guest
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum PropertyStatus {
+  in_progress
+  completed
+  under_construction
+}
+
+enum PlotStatus {
+  Available
+  Booked
+  Blocked
+  Posession
+  Transferred
+  Cancelled
+  NotForSale
+  OwnerFlat
+  Registered
+}
+
+enum SeriesType {
+  alphabetNumeric
+  numeric
+}
+
+enum ParkingCategory {
+  open
+  cover
+}
+
+enum ParkingType {
+  mixed
+  specific
+}
+
+enum EnquiryStatus {
+  hot
+  warm
+  cold
+}
+
+enum LeadStatus {
+  accepted
+  rejected
+  pending
+}
+
+enum SalesStatus {
+  booked
+  visited
+  pending
+}
+
+model User {
+  id              Int            @id @default(autoincrement())
+  empcode         String?
+  firstName       String         @map("first_name")
+  lastName        String         @map("last_name")
+  phone           String?
+  mobile          String?
+  designation     String
+  email           String         @unique
+  image           String?        @db.Text
+  password        String
+  role            Role           @default(crmuser)
+  status          UserStatus     @default(active)
+  otp             String?
+  otpExpiry       DateTime?      @map("otp_expiry")
+  emailVerifiedAt DateTime?      @map("email_verified_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  refreshTokens   RefreshToken[]
+  enquiries       Enquiry[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique @db.VarChar(500)
+  userId    Int      @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model State {
+  id         Int        @id @default(autoincrement())
+  name       String
+  cities     City[]
+  properties Property[]
+  enquiries  Enquiry[]
+
+  @@map("states")
+}
+
+model City {
+  id         Int        @id @default(autoincrement())
+  city       String
+  stateId    Int        @map("state_id")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+  state      State      @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  properties Property[]
+  enquiries  Enquiry[]
+
+  @@index([stateId])
+  @@map("cities")
+}
+
+model Property {
+  id                Int              @id @default(autoincrement())
+  projectName       String           @map("project_name")
+  totalTower        String?          @map("total_tower")
+  slug              String           @unique
+  projectType       String           @map("project_type")
+  startDate         String           @map("start_date")
+  endDate           String           @map("end_date")
+  totalCost         Decimal          @map("total_cost") @db.Decimal(14, 2)
+  totalArea         String           @map("total_area")
+  openArea          String           @map("open_area")
+  builtUpArea       String           @map("built_up_area")
+  roadSize          String           @map("road_size")
+  status            PropertyStatus   @default(under_construction)
+  totalFlats        String           @map("total_flats")
+  reraNumber        String           @map("rera_number")
+  address           String
+  stateId           Int              @map("state_id")
+  cityId            Int              @map("city_id")
+  locality          String
+  projectAmenities  String           @map("project_amenities") @db.LongText
+  projectFeatures   String           @map("project_features") @db.LongText
+  image             String           @db.Text
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  state             State            @relation(fields: [stateId], references: [id])
+  city              City             @relation(fields: [cityId], references: [id])
+  towers            Tower[]
+  unitCategories    UnitCategory[]
+  floors            Floor[]
+  plots             Plot[]
+  parkings          Parking[]
+  paymentPlans      PaymentPlan[]
+  builders          Builder[]
+  bankDetails       BankDetail[]
+  projectSettings   ProjectSetting[]
+  letterTerms       LetterTerm[]
+  callReminders     CallReminder[]
+  enquiries         Enquiry[]
+  media             Media[]
+
+  @@index([stateId])
+  @@index([cityId])
+  @@map("properties")
+}
+
+model Tower {
+  id              Int              @id @default(autoincrement())
+  propertyId      Int              @map("property_id")
+  towerName       String           @map("tower_name")
+  towerNumber     String           @map("tower_number")
+  startFloors     Int?             @map("start_floors")
+  endFloors       Int?             @map("end_floors")
+  totalTower      Int?             @map("total_tower")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  property        Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unitCategories  UnitCategory[]
+  floors          Floor[]
+  plots           Plot[]
+  parkings        Parking[]
+  projectSettings ProjectSetting[]
+  enquiries       Enquiry[]
+
+  @@index([propertyId])
+  @@map("towers")
+}
+
+model UnitCategory {
+  id               Int       @id @default(autoincrement())
+  propertyId       Int?      @map("property_id")
+  towerId          Int?      @map("tower_id")
+  name             String
+  carpetArea       String    @map("carpet_area")
+  builtUpArea      String    @map("built_up_area")
+  superArea        String    @map("super_area")
+  balconyArea      String    @map("balcony_area")
+  commonArea       String    @map("common_area")
+  wallMeasurement  String    @map("wall_measurement")
+  type             String
+  northFacing      String?   @map("north_facing")
+  eastFacing       String?   @map("east_facing")
+  southFacing      String?   @map("south_facing")
+  westFacing       String?   @map("west_facing")
+  totalFlats       String    @map("total_flats")
+  totalWashrooms   String    @map("total_washrooms")
+  unitType         String    @map("unit_type")
+  image            String?   @db.Text
+  startFloor       String    @map("start_floor")
+  endFloor         String    @map("end_floor")
+  maxUnitRate      String    @map("max_unit_rate")
+  unitCost         String    @map("unit_cost")
+  otherCost        String    @map("other_cost")
+  totalCost        String    @map("total_cost")
+  studyRoom        String    @default("No") @map("study_room")
+  servantRoom      String    @default("No") @map("servant_room")
+  groundFloor      String    @default("No") @map("ground_floor")
+  amenitiesUnit    String    @map("amenities_unit")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  property         Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower            Tower?    @relation(fields: [towerId], references: [id], onDelete: SetNull)
+  plots            Plot[]
+
+  @@index([propertyId])
+  @@index([towerId])
+  @@map("unit_categories")
+}
+
+model Floor {
+  id          Int      @id @default(autoincrement())
+  propertyId  Int      @map("property_id")
+  towerId     Int      @map("tower_id")
+  floorNumber String   @map("floor_number")
+  floorName   String?  @map("floor_name")
+  totalFlats  String   @map("total_flats")
+  floorType   String   @map("floor_type")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower       Tower    @relation(fields: [towerId], references: [id], onDelete: Cascade)
+  plots       Plot[]
+
+  @@index([propertyId])
+  @@index([towerId])
+  @@map("floors")
+}
+
+model Plot {
+  id             Int           @id @default(autoincrement())
+  propertyId     Int?          @map("property_id")
+  towerId        Int?          @map("tower_id")
+  floorId        Int?          @map("floor_id")
+  unitCategoryId Int           @map("unit_category_id")
+  plotName       String        @map("plot_name")
+  plotNumber     String        @map("plot_number")
+  costPer        String        @map("cost_per")
+  startFloor     Int?          @map("start_floor")
+  endFloor       Int?          @map("end_floor")
+  type           String
+  seriesType     SeriesType?   @map("series_type")
+  status         PlotStatus    @default(Available)
+  customerStatus PlotStatus    @default(Available) @map("customer_status")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  property       Property?     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower          Tower?        @relation(fields: [towerId], references: [id], onDelete: SetNull)
+  floor          Floor?        @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  unitCategory   UnitCategory  @relation(fields: [unitCategoryId], references: [id], onDelete: Cascade)
+  enquiries      Enquiry[]
+
+  @@index([propertyId])
+  @@index([towerId])
+  @@index([floorId])
+  @@index([unitCategoryId])
+  @@map("plots")
+}
+
+model Parking {
+  id          Int              @id @default(autoincrement())
+  type        ParkingCategory?
+  propertyId  Int?             @map("property_id")
+  towerId     Int?             @map("tower_id")
+  floorNumber Int?             @map("floor_number")
+  parkingName String           @map("parking_name")
+  parkingType ParkingType?     @map("parking_type")
+  carSpaces   Int?             @map("car_spaces")
+  bikeSpaces  Int?             @map("bike_spaces")
+  status      UserStatus       @default(active)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  property    Property?        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower       Tower?           @relation(fields: [towerId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId])
+  @@index([towerId])
+  @@map("parkings")
+}
+
+model Enquiry {
+  id              Int           @id @default(autoincrement())
+  assignId        Int           @map("assign_id")
+  firstName       String        @map("first_name")
+  lastName        String        @map("last_name")
+  email           String
+  profession      String?
+  mobile          String
+  phone           String?
+  age             Int?
+  street          String
+  town            String
+  stateId         Int           @map("state_id")
+  cityId          Int           @map("city_id")
+  pincode         String?
+  sourceOfInquiry String        @map("source_of_inquiry")
+  status          EnquiryStatus @default(warm)
+  lead            LeadStatus    @default(pending)
+  salesStatus     SalesStatus   @default(pending) @map("sales_status")
+  inquiryDate     String        @map("inquiry_date")
+  inquiryTime     String?       @map("inquiry_time")
+  propertyId      Int           @map("property_id")
+  towerId         Int           @map("tower_id")
+  floorId         String        @map("floor_id")
+  flatId          Int           @map("flat_id")
+  budget          String
+  remarks         String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  assignee        User          @relation(fields: [assignId], references: [id])
+  state           State         @relation(fields: [stateId], references: [id])
+  city            City          @relation(fields: [cityId], references: [id])
+  property        Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower           Tower            @relation(fields: [towerId], references: [id], onDelete: Cascade)
+  flat            Plot             @relation(fields: [flatId], references: [id], onDelete: Cascade)
+  histories       EnquiryHistory[]
+
+  @@index([assignId])
+  @@index([propertyId])
+  @@map("enquiries")
+}
+
+model EnquiryHistory {
+  id           Int       @id @default(autoincrement())
+  enquiryId    Int       @map("enquiry_id")
+  userId       Int?      @map("user_id")
+  actorName    String?   @map("actor_name")
+  actionType   String    @map("action_type")
+  title        String
+  description  String?   @db.Text
+  oldValue     String?   @map("old_value")
+  newValue     String?   @map("new_value")
+  nextFollowUp DateTime? @map("next_follow_up")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  enquiry      Enquiry   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId])
+  @@map("enquiry_histories")
+}
+
+model Agent {
+  id                      Int             @id @default(autoincrement())
+  agentId                 String?         @map("agent_id")
+  agentType               String          @map("agent_type")
+  agentName               String?         @map("agent_name")
+  agentFatherName         String?         @map("agent_father_name")
+  agentAddress            String?         @map("agent_address")
+  agentPanNo              String?         @map("agent_pan_no")
+  agentAdhaarNo           String?         @map("agent_adhaar_no")
+  agentPhone              String?         @map("agent_phone")
+  agentEmail              String?         @map("agent_email")
+  agentReraRegistration   String?         @map("agent_rera_registration")
+  agentGender             String?         @map("agent_gender")
+  companyName             String?         @map("company_name")
+  authorizeDirector       String?         @map("authorize_director")
+  companyAddress          String?         @map("company_address")
+  companyEmail            String?         @map("company_email")
+  companyMobile           String?         @map("company_mobile")
+  companyPan              String?         @map("company_pan")
+  companyReraRegistration String?         @map("company_rera_registration")
+  firmName                String?         @map("firm_name")
+  firmEmail               String?         @map("firm_email")
+  firmMobile              String?         @map("firm_mobile")
+  createdAt               DateTime        @default(now()) @map("created_at")
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+  documents               AgentDocument[]
+
+  @@map("agents")
+}
+
+model AgentDocument {
+  id        Int      @id @default(autoincrement())
+  agentId   Int      @map("agent_id")
+  title     String
+  fileUrl   String   @map("file_url")
+  createdAt DateTime @default(now()) @map("created_at")
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("agent_documents")
+}
+
+model CustomerInformation {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  plotNumber Int      @map("plot_number")
+  name       String
+  mobile     String
+  email      String
+  address    String
+  state      String
+  city       String
+  pincode    String
+  dob        String
+  agentname  String
+  panno      String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("customer_information")
+}
+
+model PaymentPlan {
+  id          Int                @id @default(autoincrement())
+  propertyId  Int?               @map("property_id")
+  name        String
+  code        String
+  status      UserStatus         @default(active)
+  isDefault   Boolean            @default(false) @map("is_default")
+  description String?            @db.Text
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  property    Property?          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  stages      PaymentPlanStage[]
+
+  @@index([propertyId])
+  @@map("payment_plans")
+}
+
+model PaymentPlanStage {
+  id            Int         @id @default(autoincrement())
+  paymentPlanId Int         @map("payment_plan_id")
+  stageName     String      @map("stage_name")
+  percent       Decimal     @db.Decimal(8, 2)
+  duration      Int
+  startDate     DateTime?   @map("start_date")
+  startStage    Boolean     @default(false) @map("start_stage")
+  description   String?     @db.Text
+  status        UserStatus  @default(active)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  paymentPlan   PaymentPlan @relation(fields: [paymentPlanId], references: [id], onDelete: Cascade)
+
+  @@index([paymentPlanId])
+  @@map("payment_plan_stages")
+}
+
+model Builder {
+  id          Int       @id @default(autoincrement())
+  propertyId  Int?      @map("property_id")
+  builderName String    @map("builder_name")
+  gstNo       String    @map("gst_no")
+  address     String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("builders")
+}
+
+model BankDetail {
+  id            Int      @id @default(autoincrement())
+  propertyId    Int      @map("property_id")
+  bankName      String   @map("bank_name")
+  accountNo     String   @map("account_no")
+  accountHolder String   @map("account_holder")
+  branchName    String   @map("branch_name")
+  ifscCode      String   @map("ifsc_code")
+  city          String
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("bankdetails")
+}
+
+model ProjectSetting {
+  id          Int       @id @default(autoincrement())
+  propertyId  Int?      @map("property_id")
+  towerId     Int?      @map("tower_id")
+  name        String
+  value       String
+  description String    @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tower       Tower?    @relation(fields: [towerId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId])
+  @@map("project_settings")
+}
+
+model LetterTerm {
+  id                 Int       @id @default(autoincrement())
+  propertyId         Int?      @map("property_id")
+  name               String
+  termsAndConditions String    @map("terms_and_conditions") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  property           Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("letter_terms")
+}
+
+model CallReminder {
+  id           Int        @id @default(autoincrement())
+  propertyId   Int?       @map("property_id")
+  reminderType String?    @map("reminder_type")
+  jobType      String?    @map("job_type")
+  startDay     String?    @map("start_day")
+  repeatDays   String?    @map("repeat_days")
+  status       UserStatus @default(active)
+  enableSms    UserStatus @default(active) @map("enable_sms")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  property     Property?  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("call_reminders")
+}
+
+model Media {
+  id          Int       @id @default(autoincrement())
+  propertyId  Int?      @map("property_id")
+  mediaName   String    @map("media_name")
+  description String?   @db.Text
+  fileUrl     String?   @map("file_url")
+  onlineUrl   String?   @map("online_url")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("media")
+}
