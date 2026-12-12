@@ -20,6 +20,10 @@ import {
   Send,
   Copy,
   MessageCircle,
+  Building2,
+  Globe,
+  Check,
+  ArrowRight,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -88,6 +92,7 @@ export default function EnquiriesPage() {
   const [histories, setHistories] = useState<EnquiryHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [loggingActivity, setLoggingActivity] = useState(false);
+  const [convertingLead, setConvertingLead] = useState(false);
   const [timelineFilter, setTimelineFilter] = useState<
     'all' | 'interactions' | 'follow_ups' | 'changes'
   >('all');
@@ -180,6 +185,25 @@ export default function EnquiriesPage() {
       toast({ title: 'Error', description: (err as Error).message, type: 'error' });
     } finally {
       setLoggingActivity(false);
+    }
+  }
+
+  async function handleConvertToCustomer() {
+    if (!activeLead) return;
+    setConvertingLead(true);
+    try {
+      const res = await apiFetch<{ id: number; name: string }>(`/enquiries/${activeLead.id}/convert`, {
+        method: 'POST',
+      });
+      toast({
+        title: 'Converted to Customer',
+        description: `${res.name || activeLead.firstName} is now available in the Customers / Bookings panel.`,
+      });
+      await Promise.all([openLeadHistory(activeLead), load(statusFilter)]);
+    } catch (err) {
+      toast({ title: 'Conversion Failed', description: (err as Error).message, type: 'error' });
+    } finally {
+      setConvertingLead(false);
     }
   }
 
@@ -466,15 +490,31 @@ export default function EnquiriesPage() {
             ? `Lead #${activeLead.id} — ${activeLead.firstName} ${activeLead.lastName}`
             : 'Lead History'
         }
-        subtitle="Complete 360° lead profile, quick actions, follow-ups, and chronological activity history"
-        size="2xl"
+        subtitle="360° Enterprise Lead Workspace · Profile, pipeline stage, quick outreach & audit timeline"
+        size="3xl"
         footer={
-          <Button type="button" variant="outline" onClick={() => setActiveLead(null)}>
-            Close
-          </Button>
+          <div className="flex items-center justify-between w-full">
+            <span className="text-[11px] text-black dark:text-white">
+              Press <kbd className="rounded border border-slate-300 dark:border-slate-600 px-1.5 py-0.5 text-[10px] font-semibold">Esc</kbd> to close
+            </span>
+            <Button type="button" variant="outline" onClick={() => setActiveLead(null)}>
+              Close
+            </Button>
+          </div>
         }
       >
         {activeLead && (() => {
+          const countAll = histories.length;
+          const countInteractions = histories.filter((h) =>
+            ['call', 'site_visit', 'whatsapp', 'email', 'note'].includes(h.actionType)
+          ).length;
+          const countFollowUps = histories.filter(
+            (h) => h.actionType === 'follow_up' || !!h.nextFollowUp
+          ).length;
+          const countChanges = histories.filter((h) =>
+            ['created', 'status_change', 'stage_change', 'assigned'].includes(h.actionType)
+          ).length;
+
           const filteredHistories = histories.filter((h) => {
             if (timelineFilter === 'all') return true;
             if (timelineFilter === 'interactions') {
@@ -488,271 +528,450 @@ export default function EnquiriesPage() {
 
           const cleanMobile = activeLead.mobile.replace(/\D/g, '');
           const waNumber = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
+          const initials = `${activeLead.firstName?.[0] || ''}${activeLead.lastName?.[0] || ''}`.toUpperCase() || 'L';
+
+          const tempBadge =
+            activeLead.status === 'hot'
+              ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+              : activeLead.status === 'warm'
+              ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+              : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800';
+
+          const approvalBadge =
+            activeLead.lead === 'accepted'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+              : activeLead.lead === 'rejected'
+              ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800'
+              : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+
+          const stages = [
+            { key: 'pending', label: 'New / Pending' },
+            { key: 'visited', label: 'Site Visited' },
+            { key: 'booked', label: 'Booked / Closed' },
+          ] as const;
+          const activeStageIdx = Math.max(
+            0,
+            stages.findIndex((s) => s.key === activeLead.salesStatus)
+          );
+
+          const upcomingFollowUp = histories.find((h) => h.nextFollowUp)?.nextFollowUp;
+
+          const setQuickFollowUp = (daysAhead: number, hour: number) => {
+            const d = new Date();
+            d.setDate(d.getDate() + daysAhead);
+            d.setHours(hour, 0, 0, 0);
+            const pad = (n: number) => String(n).padStart(2, '0');
+            const formatted = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+              d.getHours()
+            )}:${pad(d.getMinutes())}`;
+            setActivityForm((prev) => ({ ...prev, nextFollowUp: formatted }));
+          };
 
           return (
-            <div className="space-y-4">
-              {/* Top Lead Summary Strip + Quick Contact Actions */}
-              <div className="rounded-[4px] bg-[#142746] text-white p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Interested In
-                    </p>
-                    <p className="text-xs font-extrabold text-[#F28C00] mt-0.5 truncate">
-                      {activeLead.property?.projectName || '\u2014'}
-                    </p>
-                    <p className="text-[11px] text-slate-200 truncate">
-                      {activeLead.flat?.plotName || '\u2014'}
-                    </p>
+            <div className="space-y-3">
+              {/* Top Lead Summary Card (Executive Header + Deal & Stage Footer Band) */}
+              <div className="rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+                {/* Upper Identity & Quick Outreach Row */}
+                <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#142746] to-[#24569A] text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm ring-2 ring-[#F28C00]/25">
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                          {activeLead.firstName} {activeLead.lastName}
+                        </h3>
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
+                            tempBadge
+                          )}
+                        >
+                          {activeLead.status === 'hot' && <Flame className="h-2.5 w-2.5" />}
+                          {activeLead.status === 'warm' && <Sun className="h-2.5 w-2.5" />}
+                          {activeLead.status}
+                        </span>
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold capitalize',
+                            approvalBadge
+                          )}
+                        >
+                          {activeLead.lead}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-black dark:text-white font-medium">
+                        <span className="inline-flex items-center gap-1 font-semibold text-black dark:text-white tabular-nums">
+                          <PhoneCall className="h-3 w-3 text-black dark:text-white" />
+                          {activeLead.mobile}
+                        </span>
+                        <span className="inline-flex items-center gap-1 truncate text-black dark:text-white">
+                          <Mail className="h-3 w-3 text-black dark:text-white shrink-0" />
+                          {activeLead.email}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-black dark:text-white">
+                          <MapPin className="h-3 w-3 text-black dark:text-white shrink-0" />
+                          {activeLead.city?.city || '\u2014'}
+                          {activeLead.state?.name ? `, ${activeLead.state.name}` : ''}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-black dark:text-white">
+                          <Globe className="h-3 w-3 text-black dark:text-white shrink-0" />
+                          {activeLead.sourceOfInquiry} · {activeLead.inquiryDate}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Budget
-                    </p>
-                    <p className="text-sm font-extrabold text-white mt-0.5 tabular-nums">
-                      {'\u20B9'}
-                      {Number(activeLead.budget || 0).toLocaleString('en-IN')}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Temp / Stage
-                    </p>
-                    <p className="text-xs font-bold text-white mt-1 capitalize">
-                      {activeLead.status} / {activeLead.salesStatus}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Assigned To
-                    </p>
-                    <p className="text-xs font-bold text-white mt-1 truncate">
-                      {activeLead.assignee?.firstName} {activeLead.assignee?.lastName}
-                    </p>
+
+                  {/* Quick Contact Toolbar */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <a
+                      href={`tel:${activeLead.mobile}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Call
+                    </a>
+                    <a
+                      href={`https://wa.me/${waNumber}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                    <a
+                      href={`mailto:${activeLead.email}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#24569A] hover:bg-[#1E4882] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Email
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeLead.mobile);
+                        toast({ title: 'Copied', description: `${activeLead.mobile} copied.` });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-black dark:text-white transition-colors"
+                      title="Copy mobile number"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={convertingLead}
+                      onClick={handleConvertToCustomer}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors disabled:opacity-60',
+                        activeLead.salesStatus === 'booked'
+                          ? 'bg-[#142746] hover:bg-[#1E3A6E]'
+                          : 'bg-[#F28C00] hover:bg-[#D97706]'
+                      )}
+                      title="Convert this lead into a booked customer"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {convertingLead
+                        ? 'Converting...'
+                        : activeLead.salesStatus === 'booked'
+                        ? 'Customer ✓'
+                        : 'Convert to Customer'}
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <a
-                    href={`tel:${activeLead.mobile}`}
-                    className="inline-flex items-center gap-1 rounded-[3px] bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors"
-                  >
-                    <PhoneCall className="h-3 w-3" />
-                    Call
-                  </a>
-                  <a
-                    href={`https://wa.me/${waNumber}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[3px] bg-[#25D366] hover:bg-[#1EBE5D] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors"
-                  >
-                    <MessageCircle className="h-3 w-3" />
-                    WhatsApp
-                  </a>
-                  <a
-                    href={`mailto:${activeLead.email}`}
-                    className="inline-flex items-center gap-1 rounded-[3px] bg-[#24569A] hover:bg-[#1E4882] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors"
-                  >
-                    <Mail className="h-3 w-3" />
-                    Email
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(activeLead.mobile);
-                      toast({ title: 'Copied', description: `${activeLead.mobile} copied.` });
-                    }}
-                    className="inline-flex items-center gap-1 rounded-[3px] bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors"
-                  >
-                    <Copy className="h-3 w-3" />
-                    Copy
-                  </button>
+                {/* Lower Tinted Deal Snapshot + Pipeline Stage Band */}
+                <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-800/40 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-6 w-6 rounded-md bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center shrink-0">
+                        <Building2 className="h-3.5 w-3.5 text-[#142746] dark:text-[#F28C00]" />
+                      </span>
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white mr-1.5">
+                          Property
+                        </span>
+                        <span className="font-bold text-black dark:text-white">
+                          {activeLead.property?.projectName || '\u2014'}
+                        </span>
+                        {activeLead.flat?.plotName && (
+                          <span className="text-black dark:text-white font-semibold">
+                            {' '}· {activeLead.flat.plotName}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white">
+                        Budget
+                      </span>
+                      <span className="font-extrabold text-black dark:text-white tabular-nums text-[13px]">
+                        {'\u20B9'}
+                        {Number(activeLead.budget || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    {upcomingFollowUp && (
+                      <>
+                        <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                        <div className="inline-flex items-center gap-1 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-bold">
+                          <CalendarClock className="h-3 w-3" />
+                          Next:{' '}
+                          {new Date(upcomingFollowUp).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Clean Segmented Pipeline Stage Bar */}
+                  <div className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1 shadow-2xs shrink-0">
+                    {stages.map((st, idx) => {
+                      const isDone = idx < activeStageIdx;
+                      const isCurrent = idx === activeStageIdx;
+                      return (
+                        <React.Fragment key={st.key}>
+                          <div
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold transition-all',
+                              isCurrent
+                                ? 'bg-[#142746] text-white shadow-xs'
+                                : isDone
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                                : 'bg-slate-100 text-black dark:bg-slate-800 dark:text-slate-300'
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                'h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-extrabold shrink-0 leading-none',
+                                isCurrent
+                                  ? 'bg-[#F28C00] text-white'
+                                  : isDone
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-300 text-black dark:bg-slate-600 dark:text-white'
+                              )}
+                            >
+                              {isDone ? <Check className="h-2.5 w-2.5" /> : idx + 1}
+                            </span>
+                            <span className="whitespace-nowrap">{st.label}</span>
+                          </div>
+                          {idx < stages.length - 1 && (
+                            <ArrowRight
+                              className={cn(
+                                'h-3 w-3 shrink-0',
+                                idx < activeStageIdx
+                                  ? 'text-emerald-600'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              )}
+                            />
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Left Column: Profile + Assignment + Log Activity Form */}
-                <div className="lg:col-span-6 space-y-3">
-                  {/* Lead Profile + Quick Reassign */}
-                  <div className="rounded-[4px] border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/50 p-3 space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2.5 text-xs">
-                      <div>
-                        <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">
-                          Mobile
-                        </p>
-                        <p className="font-bold text-black dark:text-white tabular-nums">
-                          {activeLead.mobile}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">
-                          Email
-                        </p>
-                        <p className="font-semibold text-black dark:text-white break-all">
-                          {activeLead.email}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">
-                          Source & Date
-                        </p>
-                        <p className="font-bold text-black dark:text-white">
-                          {activeLead.sourceOfInquiry} ({activeLead.inquiryDate})
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">
-                          City / Location
-                        </p>
-                        <p className="font-semibold text-black dark:text-white">
-                          {activeLead.city?.city || '\u2014'}
-                          {activeLead.state?.name ? `, ${activeLead.state.name}` : ''}
-                        </p>
-                      </div>
+              {/* 2-Column Workspace (Fits comfortably without scrolling) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+                {/* Left Column (5 cols): Quick Owner Controls + Simple Activity Logger */}
+                <div className="lg:col-span-5 space-y-3">
+                  {/* Slim Owner & Approval Bar */}
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-card px-3 py-2 grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-black dark:text-white mb-0.5">
+                        Assigned To
+                      </label>
+                      <select
+                        value={activeLead.assignId ? String(activeLead.assignId) : ''}
+                        onChange={async (e) => {
+                          const newAssignId = Number(e.target.value);
+                          if (!newAssignId) return;
+                          await apiFetch(`/enquiries/${activeLead.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ assignId: newAssignId }),
+                          });
+                          toast({ title: 'Executive Reassigned' });
+                          await Promise.all([openLeadHistory(activeLead), load(statusFilter)]);
+                        }}
+                        className="h-7 w-full rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#24569A]/30 dark:bg-slate-900 dark:text-white dark:border-slate-700"
+                      >
+                        {masters?.users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.firstName} {u.lastName}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-
-                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black/70 dark:text-slate-300 mb-1">
-                          Reassign Executive
-                        </label>
-                        <select
-                          value={activeLead.assignId ? String(activeLead.assignId) : ''}
-                          onChange={async (e) => {
-                            const newAssignId = Number(e.target.value);
-                            if (!newAssignId) return;
-                            await apiFetch(`/enquiries/${activeLead.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ assignId: newAssignId }),
-                            });
-                            toast({ title: 'Executive Reassigned' });
-                            await Promise.all([openLeadHistory(activeLead), load(statusFilter)]);
-                          }}
-                          className="h-8 w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs font-semibold text-black dark:bg-slate-900 dark:text-white dark:border-slate-700"
-                        >
-                          {masters?.users.map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.firstName} {u.lastName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black/70 dark:text-slate-300 mb-1">
-                          Lead Approval
-                        </label>
-                        <select
-                          value={activeLead.lead}
-                          onChange={async (e) => {
-                            await apiFetch(`/enquiries/${activeLead.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ lead: e.target.value }),
-                            });
-                            toast({ title: 'Lead Qualification Updated' });
-                            await Promise.all([openLeadHistory(activeLead), load(statusFilter)]);
-                          }}
-                          className="h-8 w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs font-semibold text-black capitalize dark:bg-slate-900 dark:text-white dark:border-slate-700"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="accepted">Accepted</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                      </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-black dark:text-white mb-0.5">
+                        Lead Approval
+                      </label>
+                      <select
+                        value={activeLead.lead}
+                        onChange={async (e) => {
+                          await apiFetch(`/enquiries/${activeLead.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ lead: e.target.value }),
+                          });
+                          toast({ title: 'Lead Approval Updated' });
+                          await Promise.all([openLeadHistory(activeLead), load(statusFilter)]);
+                        }}
+                        className="h-7 w-full rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 capitalize focus:outline-none focus:ring-2 focus:ring-[#24569A]/30 dark:bg-slate-900 dark:text-white dark:border-slate-700"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="accepted">Accepted</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
                     </div>
                   </div>
 
-                  {/* Log New Activity Form */}
+                  {/* Simple, Easy-to-Use Activity Logger */}
                   <form
                     onSubmit={handleAddHistory}
-                    className="rounded-[4px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-3.5 space-y-2.5"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-4 space-y-3.5 shadow-2xs"
                   >
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-[#F28C00]">
-                      Log New Activity / Follow-Up
-                    </h4>
+                    <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                      <h4 className="text-xs font-extrabold text-[#142746] dark:text-[#F28C00] flex items-center gap-1.5">
+                        <Plus className="h-3.5 w-3.5 text-[#F28C00]" />
+                        Add Update / Follow-Up
+                      </h4>
+                      <span className="text-[11px] font-semibold text-black dark:text-white">
+                        Quick log
+                      </span>
+                    </div>
 
-                    <div className="flex flex-wrap gap-1.5">
+                    {/* Segmented Activity Type Selector */}
+                    <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-100/90 p-1.5 dark:border-slate-700 dark:bg-slate-800">
                       {(
                         [
-                          { key: 'call', label: 'Phone Call' },
-                          { key: 'site_visit', label: 'Site Visit' },
-                          { key: 'follow_up', label: 'Follow-Up' },
-                          { key: 'whatsapp', label: 'WhatsApp' },
-                          { key: 'email', label: 'Email' },
-                          { key: 'note', label: 'Note' },
+                          { key: 'call', label: 'Phone Call', icon: PhoneCall },
+                          { key: 'site_visit', label: 'Site Visit', icon: MapPin },
+                          { key: 'follow_up', label: 'Follow-Up', icon: CalendarClock },
+                          { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+                          { key: 'email', label: 'Email', icon: Mail },
+                          { key: 'note', label: 'Note', icon: StickyNote },
                         ] as const
-                      ).map((t) => (
-                        <button
-                          key={t.key}
-                          type="button"
-                          onClick={() => setActivityForm({ ...activityForm, actionType: t.key })}
-                          className={cn(
-                            'rounded-[3px] px-2.5 py-1 text-[11px] font-semibold border transition-colors',
-                            activityForm.actionType === t.key
-                              ? 'bg-[#142746] text-white border-[#142746]'
-                              : 'bg-[#F8FAFC] text-black border-slate-200 hover:bg-[#EEF2F7] dark:bg-slate-800 dark:text-white dark:border-slate-700'
-                          )}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
+                      ).map((t) => {
+                        const Icon = t.icon;
+                        const active = activityForm.actionType === t.key;
+                        return (
+                          <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setActivityForm({ ...activityForm, actionType: t.key })}
+                            className={cn(
+                              'inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-all',
+                              active
+                                ? 'bg-[#142746] text-white shadow-xs'
+                                : 'text-black hover:bg-white/90 dark:text-white dark:hover:bg-slate-700'
+                            )}
+                          >
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            {t.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {/* Quick 1-Click Templates */}
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {[
                         'Called - Interested',
                         'Site Visit Scheduled',
                         'Shared Brochure & Price',
                         'No Answer - Retry',
                         'Token Discussion',
-                      ].map((tpl) => (
-                        <button
-                          key={tpl}
-                          type="button"
-                          onClick={() => setActivityForm({ ...activityForm, title: tpl })}
-                          className="rounded-[2px] bg-[#EEF2F7] hover:bg-[#DCE4F0] text-[#142746] px-2 py-0.5 text-[10px] font-semibold transition-colors dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          + {tpl}
-                        </button>
-                      ))}
+                      ].map((tpl) => {
+                        const isPicked = activityForm.title === tpl;
+                        return (
+                          <button
+                            key={tpl}
+                            type="button"
+                            onClick={() => setActivityForm({ ...activityForm, title: tpl })}
+                            className={cn(
+                              'rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors',
+                              isPicked
+                                ? 'border-[#142746] bg-[#142746] text-white'
+                                : 'border-slate-200 bg-slate-50 text-black hover:border-[#142746]/40 hover:bg-[#EEF2F7] dark:border-slate-700 dark:bg-slate-800 dark:text-white'
+                            )}
+                          >
+                            + {tpl}
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    <Input
-                      required
-                      placeholder="Activity summary (or pick a quick template above)..."
-                      value={activityForm.title}
-                      onChange={(e) => setActivityForm({ ...activityForm, title: e.target.value })}
-                    />
+                    <div className="space-y-2.5">
+                      <Input
+                        required
+                        placeholder="What happened? (or pick a quick option above)"
+                        value={activityForm.title}
+                        onChange={(e) => setActivityForm({ ...activityForm, title: e.target.value })}
+                        className="h-9 text-xs text-black dark:text-white placeholder:text-slate-500"
+                      />
 
-                    <textarea
-                      rows={2}
-                      placeholder="Detailed notes / client feedback (optional)..."
-                      value={activityForm.description}
-                      onChange={(e) =>
-                        setActivityForm({ ...activityForm, description: e.target.value })
-                      }
-                      className="w-full rounded-md border border-input bg-card px-3 py-2 text-xs text-black dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#24569A]"
-                    />
+                      <textarea
+                        rows={2}
+                        placeholder="Extra notes (optional)..."
+                        value={activityForm.description}
+                        onChange={(e) =>
+                          setActivityForm({ ...activityForm, description: e.target.value })
+                        }
+                        className="w-full min-h-[56px] rounded-md border border-input bg-card px-3 py-2 text-xs text-black dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#24569A]/30"
+                      />
+                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black/70 dark:text-slate-300 mb-1">
-                          Next Follow-Up
-                        </label>
+                    {/* Next Follow-Up, Mood & Stage with Clear Labels */}
+                    <div className="grid grid-cols-12 gap-2.5 pt-1">
+                      <div className="col-span-6">
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white">
+                            Follow-Up
+                          </label>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setQuickFollowUp(1, 11)}
+                              className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-black dark:text-white hover:bg-slate-100"
+                            >
+                              Tmrw 11a
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setQuickFollowUp(2, 11)}
+                              className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-black dark:text-white hover:bg-slate-100"
+                            >
+                              +2d
+                            </button>
+                          </div>
+                        </div>
                         <input
                           type="datetime-local"
                           value={activityForm.nextFollowUp}
                           onChange={(e) =>
                             setActivityForm({ ...activityForm, nextFollowUp: e.target.value })
                           }
-                          className="h-8 w-full rounded-md border border-input bg-card px-2 text-[11px] font-medium text-black dark:text-white"
+                          className="h-9 w-full rounded-md border border-input bg-card px-2 text-[11px] font-semibold text-black dark:text-white"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black/70 dark:text-slate-300 mb-1">
-                          Temperature
+
+                      <div className="col-span-3">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black dark:text-white mb-1.5">
+                          Mood
                         </label>
                         <select
+                          aria-label="Lead Temperature"
                           value={activityForm.status}
                           onChange={(e) =>
                             setActivityForm({
@@ -760,18 +979,20 @@ export default function EnquiriesPage() {
                               status: e.target.value as 'hot' | 'warm' | 'cold',
                             })
                           }
-                          className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs font-semibold text-black dark:text-white"
+                          className="h-9 w-full rounded-md border border-input bg-card px-2 text-xs font-semibold text-black dark:text-white"
                         >
                           <option value="hot">Hot</option>
                           <option value="warm">Warm</option>
                           <option value="cold">Cold</option>
                         </select>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black/70 dark:text-slate-300 mb-1">
-                          Sales Stage
+
+                      <div className="col-span-3">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-black dark:text-white mb-1.5">
+                          Stage
                         </label>
                         <select
+                          aria-label="Sales Stage"
                           value={activityForm.salesStatus}
                           onChange={(e) =>
                             setActivityForm({
@@ -779,7 +1000,7 @@ export default function EnquiriesPage() {
                               salesStatus: e.target.value as 'booked' | 'visited' | 'pending',
                             })
                           }
-                          className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs font-semibold text-black dark:text-white"
+                          className="h-9 w-full rounded-md border border-input bg-card px-2 text-xs font-semibold text-black dark:text-white"
                         >
                           <option value="pending">Pending</option>
                           <option value="visited">Visited</option>
@@ -788,142 +1009,221 @@ export default function EnquiriesPage() {
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-1">
-                      <Button type="submit" size="sm" disabled={loggingActivity}>
+                    <div className="pt-1">
+                      <Button type="submit" size="sm" className="w-full h-10 font-bold" disabled={loggingActivity}>
                         <Send className="h-3.5 w-3.5" />
-                        {loggingActivity ? 'Saving...' : 'Save Activity'}
+                        {loggingActivity ? 'Saving...' : 'Save Update'}
                       </Button>
                     </div>
                   </form>
                 </div>
 
-                {/* Right Column: Full Chronological Activity Timeline */}
-                <div className="lg:col-span-6 flex flex-col rounded-[4px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-3.5">
+                {/* Right Column (7 cols): Clean Lead History */}
+                <div className="lg:col-span-7 flex flex-col rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-3.5 min-h-[410px]">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-700">
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-white">
-                      Activity Timeline ({filteredHistories.length})
+                    <h4 className="text-xs font-extrabold text-[#142746] dark:text-white">
+                      Lead History
                     </h4>
 
-                    <div className="flex flex-wrap gap-1">
+                    <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/90 p-1 dark:border-slate-700 dark:bg-slate-800">
                       {(
                         [
-                          { key: 'all', label: 'All' },
-                          { key: 'interactions', label: 'Calls & Visits' },
-                          { key: 'follow_ups', label: 'Follow-Ups' },
-                          { key: 'changes', label: 'Stage Logs' },
+                          { key: 'all', label: 'All', count: countAll },
+                          { key: 'interactions', label: 'Calls & Visits', count: countInteractions },
+                          { key: 'follow_ups', label: 'Follow-Ups', count: countFollowUps },
+                          { key: 'changes', label: 'Updates', count: countChanges },
                         ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.key}
-                          type="button"
-                          onClick={() => setTimelineFilter(tab.key)}
-                          className={cn(
-                            'rounded-[3px] px-2 py-0.5 text-[10px] font-semibold border transition-colors',
-                            timelineFilter === tab.key
-                              ? 'bg-[#142746] text-white border-[#142746]'
-                              : 'bg-[#F8FAFC] text-black border-slate-200 hover:bg-[#EEF2F7] dark:bg-slate-800 dark:text-white dark:border-slate-700'
-                          )}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
+                      ).map((tab) => {
+                        const isActive = timelineFilter === tab.key;
+                        return (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => setTimelineFilter(tab.key)}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold transition-all',
+                              isActive
+                                ? 'bg-[#142746] text-white shadow-xs'
+                                : 'text-black hover:bg-white/90 dark:text-white dark:hover:bg-slate-700'
+                            )}
+                          >
+                            <span>{tab.label}</span>
+                            <span
+                              className={cn(
+                                'rounded-full px-1.5 py-0.2 text-[10px] font-extrabold tabular-nums',
+                                isActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-white border border-slate-200 text-black dark:bg-slate-900 dark:border-slate-600 dark:text-white'
+                              )}
+                            >
+                              {tab.count}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div className="mt-3 flex-1 max-h-[430px] overflow-y-auto space-y-2 pr-1">
-                    {historyLoading ? (
-                      <p className="py-10 text-center text-xs text-black/70 dark:text-slate-300">
-                        Loading lead history...
-                      </p>
-                    ) : filteredHistories.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-black/70 dark:text-slate-300 border border-dashed border-slate-200 rounded-[4px]">
-                        No matching activity logged yet. Use the form on the left to log a call,
-                        site visit, or note.
-                      </p>
-                    ) : (
-                      filteredHistories.map((h) => {
-                        const icon =
-                          h.actionType === 'call' ? (
-                            <PhoneCall className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : h.actionType === 'site_visit' ? (
-                            <MapPin className="h-3.5 w-3.5 text-[#24569A]" />
-                          ) : h.actionType === 'follow_up' ? (
-                            <CalendarClock className="h-3.5 w-3.5 text-[#D97706]" />
-                          ) : h.actionType === 'email' ? (
-                            <Mail className="h-3.5 w-3.5 text-indigo-600" />
-                          ) : h.actionType === 'status_change' || h.actionType === 'stage_change' ? (
-                            <RefreshCw className="h-3.5 w-3.5 text-violet-600" />
-                          ) : h.actionType === 'assigned' ? (
-                            <UserCheck className="h-3.5 w-3.5 text-cyan-600" />
-                          ) : (
-                            <StickyNote className="h-3.5 w-3.5 text-[#142746] dark:text-slate-200" />
-                          );
+                  {activeLead.remarks && (
+                    <div className="mt-2.5 rounded border-l-2 border-[#F28C00] bg-slate-50 dark:bg-slate-900/40 px-2.5 py-1.5 text-[11px] text-black dark:text-white">
+                      <span className="font-bold text-black dark:text-white mr-1.5">
+                        Initial Note:
+                      </span>
+                      {activeLead.remarks}
+                    </div>
+                  )}
 
-                        return (
-                          <div
-                            key={h.id}
-                            className="rounded-[4px] border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/50 p-3 flex items-start gap-3"
-                          >
-                            <div className="h-7 w-7 rounded-[3px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 mt-0.5">
-                              {icon}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-xs font-bold text-black dark:text-white">
-                                  {h.title}
-                                </p>
-                                <span className="text-[10px] font-semibold text-black/65 dark:text-slate-300 tabular-nums">
-                                  {new Date(h.createdAt).toLocaleString('en-IN', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
+                  <div className="mt-3 flex-1 max-h-[365px] overflow-y-auto pr-1">
+                    {historyLoading ? (
+                      <div className="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+                        Loading lead history...
+                      </div>
+                    ) : filteredHistories.length === 0 ? (
+                      <div className="py-14 px-6 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/50 dark:bg-slate-900/30">
+                        <Clock className="h-7 w-7 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          No matching activity logged yet
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Use the activity logger on the left to record calls, site visits, or follow-ups.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[13px] before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
+                        {filteredHistories.map((h) => {
+                          const meta =
+                            h.actionType === 'call'
+                              ? {
+                                  icon: <PhoneCall className="h-3.5 w-3.5 text-emerald-600" />,
+                                  ring: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950',
+                                  badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                                  label: 'Phone Call',
+                                }
+                              : h.actionType === 'site_visit'
+                              ? {
+                                  icon: <MapPin className="h-3.5 w-3.5 text-[#24569A]" />,
+                                  ring: 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950',
+                                  badge: 'bg-blue-50 text-[#24569A] dark:bg-blue-950/60 dark:text-blue-300',
+                                  label: 'Site Visit',
+                                }
+                              : h.actionType === 'follow_up'
+                              ? {
+                                  icon: <CalendarClock className="h-3.5 w-3.5 text-amber-600" />,
+                                  ring: 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950',
+                                  badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+                                  label: 'Follow-Up',
+                                }
+                              : h.actionType === 'whatsapp'
+                              ? {
+                                  icon: <MessageCircle className="h-3.5 w-3.5 text-[#1EBE5D]" />,
+                                  ring: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950',
+                                  badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+                                  label: 'WhatsApp',
+                                }
+                              : h.actionType === 'email'
+                              ? {
+                                  icon: <Mail className="h-3.5 w-3.5 text-indigo-600" />,
+                                  ring: 'border-indigo-200 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950',
+                                  badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
+                                  label: 'Email',
+                                }
+                              : h.actionType === 'status_change' || h.actionType === 'stage_change'
+                              ? {
+                                  icon: <RefreshCw className="h-3.5 w-3.5 text-violet-600" />,
+                                  ring: 'border-violet-200 bg-violet-50 dark:border-violet-800 dark:bg-violet-950',
+                                  badge: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
+                                  label: 'Stage Update',
+                                }
+                              : h.actionType === 'assigned'
+                              ? {
+                                  icon: <UserCheck className="h-3.5 w-3.5 text-cyan-600" />,
+                                  ring: 'border-cyan-200 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-950',
+                                  badge: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300',
+                                  label: 'Reassigned',
+                                }
+                              : {
+                                  icon: <StickyNote className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />,
+                                  ring: 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800',
+                                  badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                                  label: 'Note',
+                                };
+
+                          return (
+                            <div key={h.id} className="relative">
+                              <div
+                                className={cn(
+                                  'absolute -left-6 top-2.5 h-7 w-7 rounded-full border flex items-center justify-center shadow-2xs z-10',
+                                  meta.ring
+                                )}
+                              >
+                                {meta.icon}
                               </div>
 
-                              {(h.oldValue || h.newValue) && (
-                                <div className="flex items-center gap-1.5 mt-1 text-[11px] font-bold">
-                                  {h.oldValue && (
-                                    <span className="rounded-[2px] bg-slate-200 text-black px-1.5 py-0.5 capitalize">
-                                      {h.oldValue}
+                              <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3 hover:border-slate-300 dark:hover:border-slate-600 transition-colors">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-bold', meta.badge)}>
+                                      {meta.label}
                                     </span>
-                                  )}
-                                  {h.oldValue && h.newValue && <span>{'\u2192'}</span>}
-                                  {h.newValue && (
-                                    <span className="rounded-[2px] bg-[#142746] text-white px-1.5 py-0.5 capitalize">
-                                      {h.newValue}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-
-                              {h.description && (
-                                <p className="text-xs text-black/85 dark:text-slate-200 mt-1">
-                                  {h.description}
-                                </p>
-                              )}
-
-                              <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[10px] font-semibold text-black/65 dark:text-slate-400">
-                                <span>By {h.actorName || 'Admin'}</span>
-                                {h.nextFollowUp && (
-                                  <span className="inline-flex items-center gap-1 rounded-[2px] bg-amber-100 text-[#9A3412] px-1.5 py-0.5 font-bold tabular-nums">
-                                    <CalendarClock className="h-2.5 w-2.5" />
-                                    Next Follow-Up:{' '}
-                                    {new Date(h.nextFollowUp).toLocaleString('en-IN', {
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                      {h.title}
+                                    </p>
+                                  </div>
+                                  <span className="text-[10px] font-semibold text-black dark:text-white tabular-nums shrink-0">
+                                    {new Date(h.createdAt).toLocaleString('en-IN', {
                                       day: '2-digit',
                                       month: 'short',
+                                      year: 'numeric',
                                       hour: '2-digit',
                                       minute: '2-digit',
                                     })}
                                   </span>
+                                </div>
+
+                                {(h.oldValue || h.newValue) && (
+                                  <div className="flex items-center gap-1.5 mt-2 text-[11px] font-bold">
+                                    {h.oldValue && (
+                                      <span className="rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-2 py-0.5 capitalize">
+                                        {h.oldValue}
+                                      </span>
+                                    )}
+                                    {h.oldValue && h.newValue && (
+                                      <ArrowRight className="h-3 w-3 text-slate-400" />
+                                    )}
+                                    {h.newValue && (
+                                      <span className="rounded bg-[#142746] text-white px-2 py-0.5 capitalize">
+                                        {h.newValue}
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
+
+                                {h.description && (
+                                  <p className="text-xs text-black dark:text-white mt-1.5 leading-relaxed">
+                                    {h.description}
+                                  </p>
+                                )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-[10px] font-semibold text-black dark:text-white">
+                                  <span>Logged by <strong className="text-black dark:text-white">{h.actorName || 'Admin'}</strong></span>
+                                  {h.nextFollowUp && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 px-2 py-0.5 font-bold tabular-nums">
+                                      <CalendarClock className="h-2.5 w-2.5" />
+                                      Next Follow-Up:{' '}
+                                      {new Date(h.nextFollowUp).toLocaleString('en-IN', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 </div>

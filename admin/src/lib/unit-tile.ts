@@ -18,6 +18,36 @@ export function getUnitTileMeta(status: string): UnitTileMeta {
         tableBadge:
           'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700/60',
       };
+    case 'Hold':
+      return {
+        card: 'bg-yellow-50/90 hover:bg-yellow-100/75 border-yellow-200 border-l-[3px] border-l-yellow-500 hover:border-yellow-400 dark:bg-yellow-950/35 dark:hover:bg-yellow-950/55 dark:border-yellow-800/60 dark:border-l-yellow-400',
+        divider: 'border-yellow-200/80 dark:border-yellow-800/50',
+        dot: 'bg-yellow-500',
+        badge:
+          'bg-white text-yellow-800 ring-1 ring-inset ring-yellow-500/35 dark:bg-yellow-950/80 dark:text-yellow-200 dark:ring-yellow-500/35',
+        tableBadge:
+          'bg-yellow-50 text-yellow-900 border border-yellow-200 dark:bg-yellow-950/60 dark:text-yellow-200 dark:border-yellow-700/60',
+      };
+    case 'Blocked':
+      return {
+        card: 'bg-slate-100/90 hover:bg-slate-200/75 border-slate-300 border-l-[3px] border-l-slate-700 hover:border-slate-400 dark:bg-slate-800/60 dark:hover:bg-slate-800/80 dark:border-slate-700 dark:border-l-slate-400',
+        divider: 'border-slate-300/80 dark:border-slate-700/60',
+        dot: 'bg-slate-700 dark:bg-slate-400',
+        badge:
+          'bg-white text-slate-900 ring-1 ring-inset ring-slate-600/25 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-500/40',
+        tableBadge:
+          'bg-slate-100 text-slate-900 border border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600',
+      };
+    case 'Agreement':
+      return {
+        card: 'bg-teal-50/90 hover:bg-teal-100/75 border-teal-200 border-l-[3px] border-l-teal-600 hover:border-teal-400 dark:bg-teal-950/35 dark:hover:bg-teal-950/55 dark:border-teal-800/60 dark:border-l-teal-400',
+        divider: 'border-teal-200/80 dark:border-teal-800/50',
+        dot: 'bg-teal-600 dark:bg-teal-400',
+        badge:
+          'bg-white text-teal-800 ring-1 ring-inset ring-teal-600/30 dark:bg-teal-950/80 dark:text-teal-200 dark:ring-teal-500/35',
+        tableBadge:
+          'bg-teal-50 text-teal-900 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-700/60',
+      };
     case 'Booked':
       return {
         card: 'bg-amber-50/85 hover:bg-amber-100/70 border-amber-200 border-l-[3px] border-l-[#F28C00] hover:border-amber-400 dark:bg-amber-950/35 dark:hover:bg-amber-950/55 dark:border-amber-800/60 dark:border-l-[#F28C00]',

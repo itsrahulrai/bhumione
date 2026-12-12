@@ -11,9 +11,8 @@ import {
   LayoutGrid,
   Table2,
   Building2,
-  Plus,
-  ShieldAlert,
-  X,
+  Layers,
+  Columns3,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -40,20 +39,34 @@ interface PlotItem {
 
 const STATUSES = [
   'Available',
-  'Booked',
+  'Hold',
   'Blocked',
+  'Booked',
+  'Agreement',
   'Registered',
   'Posession',
+  'Cancelled',
   'OwnerFlat',
   'Transferred',
 ];
 
+const STATUS_LABEL: Record<string, string> = {
+  Posession: 'Possession',
+};
+
+function formatStatusLabel(status: string) {
+  return STATUS_LABEL[status] ?? status;
+}
+
 const STATUS_DOT: Record<string, string> = {
   Available: 'bg-emerald-500',
+  Hold: 'bg-yellow-500',
+  Blocked: 'bg-slate-700',
   Booked: 'bg-[#F28C00]',
-  Blocked: 'bg-[#142746]',
+  Agreement: 'bg-teal-600',
   Registered: 'bg-[#24569A]',
   Posession: 'bg-cyan-600',
+  Cancelled: 'bg-rose-600',
   OwnerFlat: 'bg-indigo-600',
   Transferred: 'bg-violet-600',
 };
@@ -78,7 +91,7 @@ export default function PlotsPage() {
   const [filterStatus, setFilterStatus] = useState('');
   const [filterProject, setFilterProject] = useState('');
   const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [viewMode, setViewMode] = useState<'building' | 'wing' | 'floor' | 'cards' | 'table'>('building');
 
   async function load(status = '') {
     const data = await apiFetch<PlotItem[]>(
@@ -145,6 +158,178 @@ export default function PlotsPage() {
     }
     return counts;
   }, [items]);
+
+  const buildingGroups = useMemo(() => {
+    const map = new Map<string, PlotItem[]>();
+    for (const item of filteredItems) {
+      const key = item.property?.projectName || 'Unassigned Project';
+      const arr = map.get(key) || [];
+      arr.push(item);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [filteredItems]);
+
+  const wingGroups = useMemo(() => {
+    const map = new Map<string, PlotItem[]>();
+    for (const item of filteredItems) {
+      const key = item.tower?.towerName || 'Unassigned Wing / Tower';
+      const arr = map.get(key) || [];
+      arr.push(item);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [filteredItems]);
+
+  const floorGroups = useMemo(() => {
+    const map = new Map<string, { floorNum: number; label: string; units: PlotItem[] }>();
+    for (const item of filteredItems) {
+      const rawNum = item.floor?.floorNumber || '0';
+      const floorNum = Number(rawNum) || 0;
+      const label = item.floor?.floorName || (rawNum ? `Floor ${rawNum}` : 'Ground / Unassigned');
+      const existing = map.get(label) || { floorNum, label, units: [] };
+      existing.units.push(item);
+      map.set(label, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.floorNum - a.floorNum);
+  }, [filteredItems]);
+
+  function renderUnitCard(r: PlotItem) {
+    const tile = getUnitTileMeta(r.status);
+    return (
+      <div
+        key={r.id}
+        className={cn(
+          'rounded-[4px] border p-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm flex flex-col justify-between gap-2',
+          tile.card
+        )}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm font-bold tracking-tight text-black dark:text-white truncate">
+                  {r.plotName}
+                </h3>
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide leading-none shrink-0',
+                    tile.badge
+                  )}
+                >
+                  <span className={cn('h-1.5 w-1.5 rounded-full', tile.dot)} />
+                  {formatStatusLabel(r.status)}
+                </span>
+              </div>
+              <p className="text-xs font-semibold text-black dark:text-white truncate">
+                {r.property?.projectName || '— '}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              title={`Delete ${r.plotName}`}
+              onClick={() => deletePlot(r)}
+              className="h-6 w-6 rounded-[3px] bg-white/90 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200/80 flex items-center justify-center transition-colors shrink-0 dark:bg-slate-900 dark:border-rose-800/60"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+
+          <p className="text-[11px] font-medium text-black dark:text-white truncate">
+            {r.tower?.towerName || '— '} • Floor {r.floor?.floorNumber || '— '}
+          </p>
+
+          <div className="rounded-[3px] bg-white/80 dark:bg-black/25 border border-black/[0.08] dark:border-white/10 px-2 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-black dark:text-white truncate">
+              {r.unitCategory?.name || 'Unit'}
+            </span>
+            <span className="text-black dark:text-white tabular-nums shrink-0">
+              {r.unitCategory?.superArea ? (
+                <>
+                  <span className="font-medium">{r.unitCategory.superArea} Sq.Ft</span>
+                  <span className="mx-1 text-black/40 dark:text-white/40">|</span>
+                </>
+              ) : null}
+              <span className="font-extrabold">
+                {'\u20B9'}{r.costPer}/Sq.Ft
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <div
+          className={cn(
+            'pt-2 border-t flex items-center justify-between gap-2',
+            tile.divider
+          )}
+        >
+          <span className="text-[11px] font-semibold text-black/80 dark:text-slate-200">
+            Status
+          </span>
+
+          <select
+            aria-label={`Update status for ${r.plotName}`}
+            value={r.status}
+            onChange={(e) => updateStatus(r.id, e.target.value)}
+            className="h-7 rounded-[3px] border border-black/20 bg-white px-2 text-[11px] font-bold text-black focus:outline-none focus:ring-1 focus:ring-[#24569A] dark:bg-slate-900 dark:text-white dark:border-white/20"
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {formatStatusLabel(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    );
+  }
+
+  function renderCompactUnitTile(r: PlotItem) {
+    const tile = getUnitTileMeta(r.status);
+    return (
+      <div
+        key={r.id}
+        className={cn(
+          'rounded-[4px] border p-2.5 transition-all duration-150 hover:shadow-xs flex flex-col justify-between gap-1.5',
+          tile.card
+        )}
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={cn('h-2 w-2 rounded-full shrink-0', tile.dot)} />
+            <span className="text-xs font-extrabold text-black dark:text-white truncate">{r.plotName}</span>
+          </div>
+          <span
+            className={cn(
+              'inline-flex items-center rounded-[2px] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none shrink-0',
+              tile.badge
+            )}
+          >
+            {formatStatusLabel(r.status)}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-1.5 text-[10.5px] text-black/80 dark:text-slate-200">
+          <span className="truncate font-medium">
+            Fl {r.floor?.floorNumber || '—'} · {r.unitCategory?.superArea ? `${r.unitCategory.superArea} sf` : r.unitCategory?.name || 'Unit'}
+          </span>
+          <select
+            aria-label={`Update status for ${r.plotName}`}
+            value={r.status}
+            onChange={(e) => updateStatus(r.id, e.target.value)}
+            className="h-6 rounded-[3px] border border-black/20 bg-white px-1.5 text-[10px] font-bold text-black focus:outline-none dark:bg-slate-900 dark:text-white dark:border-white/20 shrink-0"
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {formatStatusLabel(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    );
+  }
 
   const columns: DataTableColumn<PlotItem>[] = [
     {
@@ -215,7 +400,7 @@ export default function PlotsPage() {
             )}
           >
             <span className={cn('h-2 w-2 rounded-full shrink-0', tile.dot)} />
-            {r.status}
+            {formatStatusLabel(r.status)}
           </span>
         );
       },
@@ -232,7 +417,7 @@ export default function PlotsPage() {
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {formatStatusLabel(s)}
             </option>
           ))}
         </select>
@@ -276,38 +461,40 @@ export default function PlotsPage() {
               <option value="">All Statuses</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {formatStatusLabel(s)}
                 </option>
               ))}
             </select>
 
-            <div className="inline-flex items-center rounded-md border border-border bg-[#F5F7FB] dark:bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded px-2.5 h-8 text-xs font-semibold transition-colors',
-                  viewMode === 'cards'
-                    ? 'bg-[#142746] text-white shadow-xs'
-                    : 'text-[#142746] dark:text-slate-200 hover:bg-white dark:hover:bg-muted'
-                )}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                Cards
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded px-2.5 h-8 text-xs font-semibold transition-colors',
-                  viewMode === 'table'
-                    ? 'bg-[#142746] text-white shadow-xs'
-                    : 'text-[#142746] dark:text-slate-200 hover:bg-white dark:hover:bg-muted'
-                )}
-              >
-                <Table2 className="h-3.5 w-3.5" />
-                Table
-              </button>
+            <div className="inline-flex flex-wrap items-center rounded-md border border-border bg-[#F5F7FB] dark:bg-muted/40 p-0.5 gap-0.5">
+              {(
+                [
+                  { id: 'building', label: 'Building View', icon: Building2 },
+                  { id: 'wing', label: 'Wing View', icon: Columns3 },
+                  { id: 'floor', label: 'Floor View', icon: Layers },
+                  { id: 'cards', label: 'Cards', icon: LayoutGrid },
+                  { id: 'table', label: 'Table', icon: Table2 },
+                ] as const
+              ).map((mode) => {
+                const Icon = mode.icon;
+                const active = viewMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setViewMode(mode.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded px-2.5 h-8 text-xs font-semibold transition-colors',
+                      active
+                        ? 'bg-[var(--theme-primary)] text-white shadow-xs'
+                        : 'text-black dark:text-slate-200 hover:bg-white dark:hover:bg-muted'
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {mode.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -349,7 +536,48 @@ export default function PlotsPage() {
 
         <Card>
           <CardContent className="p-5 space-y-4">
-            {viewMode === 'cards' ? (
+            {/* Status Filter Chips Legend */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFilterStatus('')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors',
+                  filterStatus === ''
+                    ? 'bg-[var(--theme-primary)] text-white border-[var(--theme-primary)]'
+                    : 'bg-card text-black border-border hover:bg-slate-50 dark:text-white'
+                )}
+              >
+                All ({items.length})
+              </button>
+              {['Available', 'Hold', 'Blocked', 'Booked', 'Agreement', 'Registered', 'Posession', 'Cancelled'].map(
+                (st) => {
+                  const active = filterStatus === st;
+                  const count = statusCounts[st] || 0;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setFilterStatus(active ? '' : st)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors',
+                        active
+                          ? 'bg-[var(--theme-primary)] text-white border-[var(--theme-primary)]'
+                          : 'bg-card text-black border-border hover:bg-slate-50 dark:text-white'
+                      )}
+                    >
+                      <span className={cn('h-2 w-2 rounded-full', STATUS_DOT[st] ?? 'bg-slate-400')} />
+                      {formatStatusLabel(st)}
+                      <span className={cn('text-[10px] tabular-nums', active ? 'text-white/80' : 'text-slate-500')}>
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                }
+              )}
+            </div>
+
+            {viewMode !== 'table' ? (
               <>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -390,98 +618,79 @@ export default function PlotsPage() {
                   <p className="py-10 text-center text-xs font-medium text-black dark:text-white">
                     No units found for this selection.
                   </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {filteredItems.map((r) => {
-                      const tile = getUnitTileMeta(r.status);
+                ) : viewMode === 'building' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-start">
+                    {buildingGroups.map(([projectName, units]) => {
+                      const avail = units.filter((u) => u.status === 'Available').length;
+                      const hold = units.filter((u) => u.status === 'Hold').length;
+                      const blocked = units.filter((u) => u.status === 'Blocked').length;
+                      const booked = units.filter((u) => ['Booked', 'Agreement', 'Registered', 'Posession'].includes(u.status)).length;
                       return (
-                        <div
-                          key={r.id}
-                          className={cn(
-                            'rounded-[4px] border p-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm flex flex-col justify-between gap-2',
-                            tile.card
-                          )}
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-start justify-between gap-2">
+                        <div key={projectName} className="rounded-xl border border-border bg-slate-50/50 dark:bg-slate-900/30 p-3 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="h-7 w-7 rounded-md bg-[var(--theme-primary)] text-white flex items-center justify-center shrink-0">
+                                <Building2 className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
+                              </div>
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <h3 className="text-sm font-bold tracking-tight text-black dark:text-white truncate">
-                                    {r.plotName}
-                                  </h3>
-                                  <span
-                                    className={cn(
-                                      'inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide leading-none shrink-0',
-                                      tile.badge
-                                    )}
-                                  >
-                                    <span className={cn('h-1.5 w-1.5 rounded-full', tile.dot)} />
-                                    {r.status}
-                                  </span>
-                                </div>
-                                <p className="text-xs font-semibold text-black dark:text-white truncate">
-                                  {r.property?.projectName || '—'}
+                                <h3 className="text-xs font-extrabold text-black dark:text-white truncate">{projectName}</h3>
+                                <p className="text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                  {units.length} Unit(s) · Avail {avail} · Hold {hold} · Blk {blocked} · Sold {booked}
                                 </p>
                               </div>
-
-                              <button
-                                type="button"
-                                title={`Delete ${r.plotName}`}
-                                onClick={() => deletePlot(r)}
-                                className="h-6 w-6 rounded-[3px] bg-white/90 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200/80 flex items-center justify-center transition-colors shrink-0 dark:bg-slate-900 dark:border-rose-800/60"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-
-                            <p className="text-[11px] font-medium text-black dark:text-white truncate">
-                              {r.tower?.towerName || '—'} • Floor {r.floor?.floorNumber || '—'}
-                            </p>
-
-                            <div className="rounded-[3px] bg-white/80 dark:bg-black/25 border border-black/[0.08] dark:border-white/10 px-2 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-                              <span className="font-bold text-black dark:text-white truncate">
-                                {r.unitCategory?.name || 'Unit'}
-                              </span>
-                              <span className="text-black dark:text-white tabular-nums shrink-0">
-                                {r.unitCategory?.superArea ? (
-                                  <>
-                                    <span className="font-medium">{r.unitCategory.superArea} Sq.Ft</span>
-                                    <span className="mx-1 text-black/40 dark:text-white/40">|</span>
-                                  </>
-                                ) : null}
-                                <span className="font-extrabold">
-                                  {'\u20B9'}{r.costPer}/Sq.Ft
-                                </span>
-                              </span>
                             </div>
                           </div>
-
-                          <div
-                            className={cn(
-                              'pt-2 border-t flex items-center justify-between gap-2',
-                              tile.divider
-                            )}
-                          >
-                            <span className="text-[11px] font-semibold text-black/80 dark:text-slate-200">
-                              Status
-                            </span>
-
-                            <select
-                              aria-label={`Update status for ${r.plotName}`}
-                              value={r.status}
-                              onChange={(e) => updateStatus(r.id, e.target.value)}
-                              className="h-7 rounded-[3px] border border-black/20 bg-white px-2 text-[11px] font-bold text-black focus:outline-none focus:ring-1 focus:ring-[#24569A] dark:bg-slate-900 dark:text-white dark:border-white/20"
-                            >
-                              {STATUSES.map((s) => (
-                                <option key={s} value={s}>
-                                  {s}
-                                </option>
-                              ))}
-                            </select>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {units.map((u) => renderCompactUnitTile(u))}
                           </div>
                         </div>
                       );
                     })}
+                  </div>
+                ) : viewMode === 'wing' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-start">
+                    {wingGroups.map(([wingName, units]) => (
+                      <div key={wingName} className="rounded-xl border border-border bg-slate-50/50 dark:bg-slate-900/30 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="h-7 w-7 rounded-md bg-[var(--theme-primary)] text-white flex items-center justify-center shrink-0">
+                              <Columns3 className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="text-xs font-extrabold text-black dark:text-white truncate">{wingName}</h3>
+                              <p className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                                {units[0]?.property?.projectName || 'Project'} · {units.length} Unit(s)
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {units.map((u) => renderCompactUnitTile(u))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : viewMode === 'floor' ? (
+                  <div className="space-y-2.5">
+                    {floorGroups.map((grp) => (
+                      <div key={grp.label} className="rounded-xl border border-border overflow-hidden bg-card">
+                        <div className="flex flex-col md:flex-row">
+                          <div className="md:w-32 shrink-0 bg-[var(--theme-primary)] text-white px-3 py-2.5 flex flex-col justify-center">
+                            <span className="text-xs font-extrabold uppercase tracking-wider">{grp.label}</span>
+                            <span className="text-[10px] text-white/80 font-medium mt-0.5">
+                              {grp.units.length} Unit(s)
+                            </span>
+                          </div>
+                          <div className="flex-1 p-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+                            {grp.units.map((u) => renderCompactUnitTile(u))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {filteredItems.map((r) => renderUnitCard(r))}
                   </div>
                 )}
               </>

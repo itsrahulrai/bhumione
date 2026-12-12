@@ -15,6 +15,15 @@ import {
   MapPin,
   Calendar,
   Eye,
+  Mail,
+  MessageCircle,
+  Copy,
+  Edit3,
+  Save,
+  Clock,
+  CheckCircle2,
+  UserCheck,
+  PhoneCall,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -44,6 +53,29 @@ interface PlotDetail {
   } | null;
 }
 
+interface LinkedEnquiryHistory {
+  id: number;
+  actorName: string | null;
+  actionType: string;
+  title: string;
+  description: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: string;
+}
+
+interface LinkedEnquiry {
+  id: number;
+  sourceOfInquiry: string;
+  status: string;
+  salesStatus: string;
+  budget: string;
+  inquiryDate: string;
+  remarks?: string | null;
+  assignee?: { firstName: string; lastName: string } | null;
+  histories?: LinkedEnquiryHistory[];
+}
+
 interface BookingItem {
   id: number;
   name: string;
@@ -59,6 +91,7 @@ interface BookingItem {
   plotNumber: number;
   createdAt: string;
   plot: PlotDetail | null;
+  enquiry?: LinkedEnquiry | null;
 }
 
 export default function BookingsPage() {
@@ -71,6 +104,57 @@ export default function BookingsPage() {
   const [search, setSearch] = useState('');
   const [partnerFilter, setPartnerFilter] = useState<'all' | 'partner' | 'direct'>('all');
   const [selectedBooking, setSelectedBooking] = useState<BookingItem | null>(null);
+  const [editingKyc, setEditingKyc] = useState(false);
+  const [savingKyc, setSavingKyc] = useState(false);
+  const [kycForm, setKycForm] = useState({
+    name: '',
+    mobile: '',
+    email: '',
+    panno: '',
+    dob: '',
+    address: '',
+    city: '',
+    state: '',
+    pincode: '',
+    agentname: '',
+  });
+
+  function openCustomerDetail(booking: BookingItem) {
+    setSelectedBooking(booking);
+    setEditingKyc(false);
+    setKycForm({
+      name: booking.name || '',
+      mobile: booking.mobile || '',
+      email: booking.email || '',
+      panno: booking.panno || '',
+      dob: booking.dob || '',
+      address: booking.address || '',
+      city: booking.city || '',
+      state: booking.state || '',
+      pincode: booking.pincode || '',
+      agentname: booking.agentname || 'Direct',
+    });
+  }
+
+  async function handleSaveKyc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedBooking) return;
+    setSavingKyc(true);
+    try {
+      await apiFetch(`/bookings/${selectedBooking.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(kycForm),
+      });
+      toast({ title: 'Customer Updated', description: 'KYC & customer details saved.' });
+      setEditingKyc(false);
+      await load();
+      setSelectedBooking((prev) => (prev ? { ...prev, ...kycForm } : null));
+    } catch (err) {
+      toast({ title: 'Error', description: (err as Error).message, type: 'error' });
+    } finally {
+      setSavingKyc(false);
+    }
+  }
 
   const [form, setForm] = useState({
     plotNumber: '',
@@ -300,7 +384,7 @@ export default function BookingsPage() {
             size="icon"
             variant="outline"
             title={`View details for ${r.name}`}
-            onClick={() => setSelectedBooking(r)}
+            onClick={() => openCustomerDetail(r)}
           >
             <Eye className="h-3.5 w-3.5 text-[#142746] dark:text-white" />
           </Button>
@@ -544,7 +628,7 @@ export default function BookingsPage() {
                               <button
                                 type="button"
                                 title={`View full details for ${r.name}`}
-                                onClick={() => setSelectedBooking(r)}
+                                onClick={() => openCustomerDetail(r)}
                                 className="h-7 w-7 rounded-[3px] bg-[#EEF2F7] hover:bg-[#142746] text-[#142746] hover:text-white border border-slate-300 flex items-center justify-center transition-colors dark:bg-slate-800 dark:text-white dark:border-slate-600"
                               >
                                 <Eye className="h-3.5 w-3.5" />
@@ -579,159 +663,413 @@ export default function BookingsPage() {
 
       <Modal
         open={!!selectedBooking}
-        onClose={() => setSelectedBooking(null)}
-        title={selectedBooking ? `Booking #${selectedBooking.id} — ${selectedBooking.name}` : 'Booking Details'}
-        subtitle="Complete customer KYC, unit allotment, and deal details"
-        size="lg"
+        onClose={() => {
+          setSelectedBooking(null);
+          setEditingKyc(false);
+        }}
+        title={selectedBooking ? `Customer #${selectedBooking.id} — ${selectedBooking.name}` : 'Customer Details'}
+        subtitle="Complete 360° customer profile, KYC, unit allotment, deal details & lead history"
+        size="3xl"
         footer={
-          <Button type="button" variant="outline" onClick={() => setSelectedBooking(null)}>
-            Close
-          </Button>
+          <div className="flex items-center justify-between w-full">
+            <span className="text-[11px] text-black dark:text-white">
+              {selectedBooking?.enquiry
+                ? `Converted from Lead #${selectedBooking.enquiry.id}`
+                : 'Direct Customer Booking'}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setSelectedBooking(null);
+                setEditingKyc(false);
+              }}
+            >
+              Close
+            </Button>
+          </div>
         }
       >
-        {selectedBooking && (
-          <div className="space-y-4">
-            {/* Top Summary Strip */}
-            <div className="rounded-[4px] bg-[#142746] text-white p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Allotted Unit
-                </p>
-                <p className="text-sm font-extrabold text-[#F28C00] mt-0.5">
-                  {selectedBooking.plot?.plotName || `Unit #${selectedBooking.plotNumber}`}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Deal Value
-                </p>
-                <p className="text-sm font-extrabold text-white mt-0.5 tabular-nums">
-                  {selectedBooking.plot?.unitCategory?.totalCost
-                    ? `\u20B9${Number(selectedBooking.plot.unitCategory.totalCost).toLocaleString('en-IN')}`
-                    : '\u2014'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Channel Partner
-                </p>
-                <p className="text-xs font-bold text-white mt-1">
-                  {selectedBooking.agentname || 'Direct'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Booking Date
-                </p>
-                <p className="text-xs font-bold text-white mt-1 tabular-nums">
-                  {selectedBooking.createdAt
-                    ? new Date(selectedBooking.createdAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : '\u2014'}
-                </p>
-              </div>
-            </div>
+        {selectedBooking && (() => {
+          const cleanMobile = (selectedBooking.mobile || '').replace(/\D/g, '');
+          const waNumber = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
+          const initials =
+            selectedBooking.name
+              .split(' ')
+              .map((w) => w[0])
+              .slice(0, 2)
+              .join('')
+              .toUpperCase() || 'C';
+          const linkedHistories = selectedBooking.enquiry?.histories || [];
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Customer & KYC Details */}
-              <div className="rounded-[4px] border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/50 p-3.5 space-y-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-[#F28C00] border-b border-slate-200 dark:border-slate-700 pb-1.5">
-                  Customer & KYC Details
-                </h4>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Full Name</p>
-                    <p className="font-bold text-black dark:text-white">{selectedBooking.name}</p>
+          return (
+            <div className="space-y-4">
+              {/* Executive Customer Header Card */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+                <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#142746] to-[#24569A] text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm ring-2 ring-emerald-500/30">
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[15px] font-extrabold text-black dark:text-white truncate">
+                          {selectedBooking.name}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                          Booked Customer
+                        </span>
+                        {selectedBooking.enquiry && (
+                          <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-black dark:bg-slate-800 dark:text-white dark:border-slate-700">
+                            Lead #{selectedBooking.enquiry.id}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-black dark:text-white">
+                        <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+                          <PhoneCall className="h-3 w-3" />
+                          {selectedBooking.mobile}
+                        </span>
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Mail className="h-3 w-3 shrink-0" />
+                          {selectedBooking.email || '\u2014'}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          {[selectedBooking.city, selectedBooking.state].filter(Boolean).join(', ') || '\u2014'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Mobile</p>
-                    <p className="font-bold text-black dark:text-white tabular-nums">{selectedBooking.mobile}</p>
-                  </div>
-                  <div className="col-span-2">
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Email</p>
-                    <p className="font-semibold text-black dark:text-white break-all">{selectedBooking.email || '\u2014'}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">PAN Number</p>
-                    <p className="font-bold text-black dark:text-white tabular-nums">{selectedBooking.panno || '\u2014'}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Date of Birth</p>
-                    <p className="font-semibold text-black dark:text-white tabular-nums">{selectedBooking.dob || '\u2014'}</p>
-                  </div>
-                  <div className="col-span-2">
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Address</p>
-                    <p className="font-medium text-black dark:text-white">
-                      {[
-                        selectedBooking.address,
-                        selectedBooking.city,
-                        selectedBooking.state,
-                        selectedBooking.pincode,
-                      ]
-                        .filter(Boolean)
-                        .join(', ') || '\u2014'}
-                    </p>
+
+                  {/* Quick Contact & Edit KYC */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <a
+                      href={`tel:${selectedBooking.mobile}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      Call
+                    </a>
+                    <a
+                      href={`https://wa.me/${waNumber}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                    <a
+                      href={`mailto:${selectedBooking.email}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#24569A] hover:bg-[#1E4882] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Email
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(selectedBooking.mobile);
+                        toast({ title: 'Copied', description: `${selectedBooking.mobile} copied.` });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-black dark:text-white transition-colors"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingKyc((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#142746] hover:bg-[#1E3A6E] px-3 py-1.5 text-xs font-bold text-white transition-colors"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      {editingKyc ? 'Cancel Edit' : 'Edit KYC'}
+                    </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Unit & Property Details */}
-              <div className="rounded-[4px] border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/50 p-3.5 space-y-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-[#F28C00] border-b border-slate-200 dark:border-slate-700 pb-1.5">
-                  Unit & Property Details
-                </h4>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                {/* Deal & Unit Snapshot Footer Band */}
+                <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-800/40 border-t border-slate-200/80 dark:border-slate-700/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Project</p>
-                    <p className="font-bold text-black dark:text-white">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white block">
+                      Allotted Unit
+                    </span>
+                    <span className="font-extrabold text-[#142746] dark:text-[#F28C00]">
+                      {selectedBooking.plot?.plotName || `Unit #${selectedBooking.plotNumber}`}
+                    </span>
+                    <span className="text-[11px] text-black dark:text-slate-300 block">
                       {selectedBooking.plot?.property?.projectName || '\u2014'}
-                    </p>
+                    </span>
                   </div>
                   <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Tower / Floor</p>
-                    <p className="font-semibold text-black dark:text-white">
-                      {selectedBooking.plot?.tower?.towerName || '\u2014'}
-                      {selectedBooking.plot?.floor?.floorNumber
-                        ? ` \u2022 Floor ${selectedBooking.plot.floor.floorNumber}`
-                        : ''}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Category</p>
-                    <p className="font-bold text-black dark:text-white">
-                      {selectedBooking.plot?.unitCategory?.name || '\u2014'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Super Area</p>
-                    <p className="font-semibold text-black dark:text-white tabular-nums">
-                      {selectedBooking.plot?.unitCategory?.superArea
-                        ? `${selectedBooking.plot.unitCategory.superArea} Sq.Ft`
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white block">
+                      Deal Value
+                    </span>
+                    <span className="font-extrabold text-black dark:text-white tabular-nums text-sm">
+                      {selectedBooking.plot?.unitCategory?.totalCost
+                        ? `\u20B9${Number(selectedBooking.plot.unitCategory.totalCost).toLocaleString('en-IN')}`
+                        : selectedBooking.enquiry?.budget
+                        ? `\u20B9${Number(selectedBooking.enquiry.budget).toLocaleString('en-IN')}`
                         : '\u2014'}
-                    </p>
+                    </span>
                   </div>
                   <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Rate / Sq.Ft</p>
-                    <p className="font-bold text-black dark:text-white tabular-nums">
-                      {selectedBooking.plot?.costPer
-                        ? `\u20B9${selectedBooking.plot.costPer}/Sq.Ft`
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white block">
+                      Channel Partner / Source
+                    </span>
+                    <span className="font-bold text-black dark:text-white">
+                      {selectedBooking.agentname || 'Direct'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-black dark:text-white block">
+                      Booking Date
+                    </span>
+                    <span className="font-bold text-black dark:text-white tabular-nums">
+                      {selectedBooking.createdAt
+                        ? new Date(selectedBooking.createdAt).toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
                         : '\u2014'}
-                    </p>
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-[10px] font-semibold text-black/60 dark:text-slate-400">Unit Status</p>
-                    <p className="font-bold text-emerald-700 dark:text-emerald-400">
-                      {selectedBooking.plot?.status || 'Booked'}
-                    </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* Left Column (6 cols): Customer KYC + Unit & Lead Attribution */}
+                <div className="lg:col-span-6 space-y-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-4 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-2">
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-[#F28C00]">
+                        Customer & KYC Details
+                      </h4>
+                      {!editingKyc && (
+                        <span className="text-[10px] font-bold text-black dark:text-white">
+                          ID #{selectedBooking.id}
+                        </span>
+                      )}
+                    </div>
+
+                    {editingKyc ? (
+                      <form onSubmit={handleSaveKyc} className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Full Name</label>
+                          <Input required value={kycForm.name} onChange={(e) => setKycForm({ ...kycForm, name: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Mobile</label>
+                          <Input required value={kycForm.mobile} onChange={(e) => setKycForm({ ...kycForm, mobile: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Email</label>
+                          <Input type="email" required value={kycForm.email} onChange={(e) => setKycForm({ ...kycForm, email: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">PAN Number</label>
+                          <Input value={kycForm.panno} onChange={(e) => setKycForm({ ...kycForm, panno: e.target.value.toUpperCase() })} placeholder="ABCDE1234F" className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Date of Birth</label>
+                          <Input type="date" value={kycForm.dob} onChange={(e) => setKycForm({ ...kycForm, dob: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Address</label>
+                          <Input value={kycForm.address} onChange={(e) => setKycForm({ ...kycForm, address: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">City</label>
+                          <Input value={kycForm.city} onChange={(e) => setKycForm({ ...kycForm, city: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">State</label>
+                          <Input value={kycForm.state} onChange={(e) => setKycForm({ ...kycForm, state: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Pincode</label>
+                          <Input value={kycForm.pincode} onChange={(e) => setKycForm({ ...kycForm, pincode: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Agent / Source</label>
+                          <Input value={kycForm.agentname} onChange={(e) => setKycForm({ ...kycForm, agentname: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                        <div className="col-span-2 pt-1 flex justify-end gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={() => setEditingKyc(false)}>Cancel</Button>
+                          <Button type="submit" size="sm" disabled={savingKyc}>
+                            <Save className="h-3.5 w-3.5" />
+                            {savingKyc ? 'Saving...' : 'Save KYC'}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">Full Name</p>
+                          <p className="font-bold text-black dark:text-white">{selectedBooking.name}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">Mobile</p>
+                          <p className="font-bold text-black dark:text-white tabular-nums">{selectedBooking.mobile}</p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">Email</p>
+                          <p className="font-semibold text-black dark:text-white break-all">{selectedBooking.email || '\u2014'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">PAN Number</p>
+                          <p className="font-bold text-black dark:text-white tabular-nums">{selectedBooking.panno || 'Not Provided'}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">Date of Birth</p>
+                          <p className="font-semibold text-black dark:text-white tabular-nums">{selectedBooking.dob || 'Not Provided'}</p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-300">Full Address</p>
+                          <p className="font-medium text-black dark:text-white">
+                            {[
+                              selectedBooking.address,
+                              selectedBooking.city,
+                              selectedBooking.state,
+                              selectedBooking.pincode,
+                            ]
+                              .filter(Boolean)
+                              .join(', ') || '\u2014'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Unit & Property Details + Lead Attribution */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-4 space-y-2.5">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-[#F28C00] border-b border-slate-200 dark:border-slate-700 pb-2">
+                      Unit, Property & Sales Attribution
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2.5 text-xs">
+                      <div>
+                        <p className="text-[10px] font-semibold text-black dark:text-slate-300">Project</p>
+                        <p className="font-bold text-black dark:text-white">
+                          {selectedBooking.plot?.property?.projectName || '\u2014'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold text-black dark:text-slate-300">Tower / Floor</p>
+                        <p className="font-semibold text-black dark:text-white">
+                          {selectedBooking.plot?.tower?.towerName || '\u2014'}
+                          {selectedBooking.plot?.floor?.floorNumber
+                            ? ` \u2022 Floor ${selectedBooking.plot.floor.floorNumber}`
+                            : ''}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold text-black dark:text-slate-300">Category & Area</p>
+                        <p className="font-bold text-black dark:text-white">
+                          {selectedBooking.plot?.unitCategory?.name || '\u2014'}
+                          {selectedBooking.plot?.unitCategory?.superArea
+                            ? ` (${selectedBooking.plot.unitCategory.superArea} Sq.Ft)`
+                            : ''}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold text-black dark:text-slate-300">Rate / Unit Status</p>
+                        <p className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          {selectedBooking.plot?.costPer ? `\u20B9${selectedBooking.plot.costPer}/Sq.Ft · ` : ''}
+                          {selectedBooking.plot?.status || 'Booked'}
+                        </p>
+                      </div>
+                      {selectedBooking.enquiry && (
+                        <>
+                          <div>
+                            <p className="text-[10px] font-semibold text-black dark:text-slate-300">Sales Executive</p>
+                            <p className="font-bold text-black dark:text-white flex items-center gap-1">
+                              <UserCheck className="h-3 w-3 text-[#24569A]" />
+                              {selectedBooking.enquiry.assignee
+                                ? `${selectedBooking.enquiry.assignee.firstName} ${selectedBooking.enquiry.assignee.lastName}`
+                                : 'Assigned'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-semibold text-black dark:text-slate-300">Enquiry Source & Date</p>
+                            <p className="font-bold text-black dark:text-white">
+                              {selectedBooking.enquiry.sourceOfInquiry} ({selectedBooking.enquiry.inquiryDate})
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column (6 cols): Complete Lead-to-Customer Activity History */}
+                <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card p-4 flex flex-col min-h-[380px]">
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-700">
+                    <div>
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#142746] dark:text-white">
+                        Complete Customer & Lead Journey ({linkedHistories.length})
+                      </h4>
+                      <p className="text-[11px] text-black dark:text-slate-300">
+                        All calls, site visits, follow-ups & booking conversion logs
+                      </p>
+                    </div>
+                  </div>
+
+                  {selectedBooking.enquiry?.remarks && (
+                    <div className="mt-2.5 rounded border-l-2 border-[#F28C00] bg-slate-50 dark:bg-slate-900/40 px-2.5 py-1.5 text-[11px] text-black dark:text-white">
+                      <span className="font-bold mr-1">Initial Note:</span>
+                      {selectedBooking.enquiry.remarks}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex-1 max-h-[360px] overflow-y-auto space-y-2.5 pr-1">
+                    {linkedHistories.length === 0 ? (
+                      <div className="py-12 px-4 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50/50 dark:bg-slate-900/30">
+                        <Clock className="h-6 w-6 text-slate-400 mx-auto mb-2" />
+                        <p className="text-xs font-bold text-black dark:text-white">
+                          Direct Booking — No prior lead logs
+                        </p>
+                        <p className="text-[11px] text-black dark:text-slate-300 mt-0.5">
+                          Leads converted from the Sales Enquiries panel automatically show their full history here.
+                        </p>
+                      </div>
+                    ) : (
+                      linkedHistories.map((h) => (
+                        <div
+                          key={h.id}
+                          className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-black dark:text-white">{h.title}</p>
+                            <span className="text-[10px] font-semibold text-black dark:text-slate-300 tabular-nums shrink-0">
+                              {new Date(h.createdAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          {h.description && (
+                            <p className="text-xs text-black dark:text-slate-200 leading-relaxed">
+                              {h.description}
+                            </p>
+                          )}
+                          <p className="text-[10px] font-semibold text-black dark:text-slate-400">
+                            By {h.actorName || 'Admin'}
+                          </p>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
 
       <Modal

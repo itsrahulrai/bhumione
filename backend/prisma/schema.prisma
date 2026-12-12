@@ -28,8 +28,10 @@ enum PropertyStatus {
 
 enum PlotStatus {
   Available
+  Hold
   Booked
   Blocked
+  Agreement
   Posession
   Transferred
   Cancelled
@@ -431,6 +433,44 @@ model CustomerInformation {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@map("customer_information")
+}
+
+model CustomerPayment {
+  id          Int      @id @default(autoincrement())
+  customerId  Int      @map("customer_id")
+  amount      Decimal  @db.Decimal(14, 2)
+  paymentMode String   @map("payment_mode")
+  referenceNo String?  @map("reference_no")
+  stageName   String?  @map("stage_name")
+  paymentDate DateTime @default(now()) @map("payment_date")
+  remarks     String?  @db.Text
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([customerId])
+  @@map("customer_payments")
+}
+
+model CustomerQuotation {
+  id                 Int      @id @default(autoincrement())
+  customerId         Int      @unique @map("customer_id")
+  quotationNo        String   @map("quotation_no")
+  issueDate          String   @map("issue_date")
+  validityDays       Int      @default(15) @map("validity_days")
+  preparedBy         String   @map("prepared_by")
+  coverNote          String?  @db.Text @map("cover_note")
+  chargesJson        Json     @map("charges_json")
+  discount           Decimal  @default(0) @db.Decimal(14, 2)
+  gstPercent         Decimal  @default(5) @db.Decimal(5, 2) @map("gst_percent")
+  includePaymentPlan Boolean  @default(true) @map("include_payment_plan")
+  amenities          String?  @db.Text
+  bankDetails        String?  @db.Text @map("bank_details")
+  terms              String?  @db.Text
+  grandTotal         Decimal  @default(0) @db.Decimal(14, 2) @map("grand_total")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("customer_quotations")
 }
 
 model PaymentPlan {

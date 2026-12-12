@@ -22,8 +22,10 @@ const plotSchema = z.object({
   status: z
     .enum([
       'Available',
+      'Hold',
       'Booked',
       'Blocked',
+      'Agreement',
       'Posession',
       'Transferred',
       'Cancelled',
@@ -35,8 +37,10 @@ const plotSchema = z.object({
   customerStatus: z
     .enum([
       'Available',
+      'Hold',
       'Booked',
       'Blocked',
+      'Agreement',
       'Posession',
       'Transferred',
       'Cancelled',
@@ -102,8 +106,10 @@ router.patch(
     z.object({
       status: z.enum([
         'Available',
+        'Hold',
         'Booked',
         'Blocked',
+        'Agreement',
         'Posession',
         'Transferred',
         'Cancelled',

@@ -368,7 +368,7 @@ router.get(
   '/bookings',
   authenticate,
   asyncHandler(async (_req, res) => {
-    const [customers, plots] = await Promise.all([
+    const [customers, plots, enquiries] = await Promise.all([
       prisma.customerInformation.findMany({ orderBy: { createdAt: 'desc' } }),
       prisma.plot.findMany({
         include: {
@@ -378,13 +378,32 @@ router.get(
           unitCategory: { select: { id: true, name: true, totalCost: true, superArea: true } },
         },
       }),
+      prisma.enquiry.findMany({
+        include: {
+          assignee: { select: { id: true, firstName: true, lastName: true } },
+          histories: { orderBy: { createdAt: 'desc' } },
+        },
+      }),
     ]);
 
     const plotMap = new Map(plots.map((p) => [p.id, p]));
-    const enriched = customers.map((c) => ({
-      ...c,
-      plot: plotMap.get(c.plotNumber) || null,
-    }));
+    const enquiryByMobile = new Map(enquiries.map((e) => [e.mobile, e]));
+    const enquiryByEmail = new Map(enquiries.map((e) => [e.email.toLowerCase(), e]));
+    const enquiryByFlat = new Map(enquiries.map((e) => [e.flatId, e]));
+
+    const enriched = customers.map((c) => {
+      const matchedEnquiry =
+        enquiryByMobile.get(c.mobile) ||
+        enquiryByEmail.get((c.email || '').toLowerCase()) ||
+        enquiryByFlat.get(c.plotNumber) ||
+        null;
+
+      return {
+        ...c,
+        plot: plotMap.get(c.plotNumber) || null,
+        enquiry: matchedEnquiry,
+      };
+    });
 
     res.json({ success: true, data: enriched });
   })
@@ -404,6 +423,223 @@ router.post(
       .catch(() => null);
     await invalidateCache('bhumione:*');
     res.status(201).json({ success: true, data: customer });
+  })
+);
+
+const customerPaymentSchema = z.object({
+  amount: z.coerce.number().positive(),
+  paymentMode: z.string().min(1).default('UPI'),
+  referenceNo: z.string().optional().default(''),
+  stageName: z.string().optional().default(''),
+  paymentDate: z.string().optional(),
+  remarks: z.string().optional().default(''),
+});
+
+router.get(
+  '/bookings/:id',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const customer = await prisma.customerInformation.findUnique({ where: { id } });
+    if (!customer) {
+      res.status(404).json({ success: false, message: 'Customer not found' });
+      return;
+    }
+
+    const [plot, payments, quotation, enquiry] = await Promise.all([
+      prisma.plot.findUnique({
+        where: { id: customer.plotNumber },
+        include: {
+          property: { select: { id: true, projectName: true, address: true, city: true } },
+          tower: { select: { id: true, towerName: true } },
+          floor: { select: { id: true, floorNumber: true, floorName: true } },
+          unitCategory: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              superArea: true,
+              carpetArea: true,
+              totalCost: true,
+            },
+          },
+        },
+      }),
+      prisma.customerPayment.findMany({
+        where: { customerId: id },
+        orderBy: { paymentDate: 'desc' },
+      }),
+      prisma.customerQuotation.findUnique({
+        where: { customerId: id },
+      }),
+      prisma.enquiry.findFirst({
+        where: {
+          OR: [
+            { mobile: customer.mobile },
+            { email: customer.email },
+            { flatId: customer.plotNumber },
+          ],
+        },
+        include: {
+          assignee: { select: { id: true, firstName: true, lastName: true } },
+          histories: { orderBy: { createdAt: 'desc' } },
+        },
+      }),
+    ]);
+
+    const paymentPlan = plot?.propertyId
+      ? await prisma.paymentPlan.findFirst({
+          where: { propertyId: plot.propertyId },
+          include: { stages: { orderBy: { id: 'asc' } } },
+        })
+      : null;
+
+    res.json({
+      success: true,
+      data: {
+        ...customer,
+        plot,
+        paymentPlan,
+        payments,
+        quotation,
+        enquiry,
+      },
+    });
+  })
+);
+
+const customerQuotationSchema = z.object({
+  quotationNo: z.string().min(1),
+  issueDate: z.string().min(1),
+  validityDays: z.coerce.number().int().positive().default(15),
+  preparedBy: z.string().default('Sales Executive'),
+  coverNote: z.string().optional().default(''),
+  charges: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      amount: z.coerce.number(),
+    })
+  ),
+  discount: z.coerce.number().default(0),
+  gstPercent: z.coerce.number().default(5),
+  includePaymentPlan: z.boolean().default(true),
+  amenities: z.string().optional().default(''),
+  bankDetails: z.string().optional().default(''),
+  terms: z.string().optional().default(''),
+  grandTotal: z.coerce.number().default(0),
+});
+
+router.put(
+  '/bookings/:id/quotation',
+  authenticate,
+  validate(customerQuotationSchema),
+  asyncHandler(async (req, res) => {
+    const customerId = Number(req.params.id);
+    const customer = await prisma.customerInformation.findUnique({ where: { id: customerId } });
+    if (!customer) {
+      res.status(404).json({ success: false, message: 'Customer not found' });
+      return;
+    }
+
+    const { charges, ...rest } = req.body;
+    const saved = await prisma.customerQuotation.upsert({
+      where: { customerId },
+      create: {
+        customerId,
+        ...rest,
+        chargesJson: charges,
+      },
+      update: {
+        ...rest,
+        chargesJson: charges,
+      },
+    });
+
+    await invalidateCache('bhumione:*');
+    res.json({ success: true, data: saved });
+  })
+);
+
+router.post(
+  '/bookings/:id/payments',
+  authenticate,
+  validate(customerPaymentSchema),
+  asyncHandler(async (req, res) => {
+    const customerId = Number(req.params.id);
+    const customer = await prisma.customerInformation.findUnique({ where: { id: customerId } });
+    if (!customer) {
+      res.status(404).json({ success: false, message: 'Customer not found' });
+      return;
+    }
+
+    let createdBy = 'Admin';
+    if (req.user?.id) {
+      const actor = await prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: { firstName: true, lastName: true },
+      });
+      if (actor) createdBy = `${actor.firstName} ${actor.lastName}`.trim();
+    }
+
+    const payment = await prisma.customerPayment.create({
+      data: {
+        customerId,
+        amount: req.body.amount,
+        paymentMode: req.body.paymentMode,
+        referenceNo: req.body.referenceNo || null,
+        stageName: req.body.stageName || null,
+        paymentDate: req.body.paymentDate ? new Date(req.body.paymentDate) : new Date(),
+        remarks: req.body.remarks || null,
+        createdBy,
+      },
+    });
+
+    const linkedEnquiry = await prisma.enquiry.findFirst({
+      where: {
+        OR: [{ mobile: customer.mobile }, { email: customer.email }, { flatId: customer.plotNumber }],
+      },
+    });
+    if (linkedEnquiry) {
+      await prisma.enquiryHistory.create({
+        data: {
+          enquiryId: linkedEnquiry.id,
+          userId: req.user?.id ?? null,
+          actorName: createdBy,
+          actionType: 'note',
+          title: `Payment Received: ₹${Number(req.body.amount).toLocaleString('en-IN')}`,
+          description: `Mode: ${req.body.paymentMode}${req.body.stageName ? ` | Stage: ${req.body.stageName}` : ''}${req.body.referenceNo ? ` | Ref: ${req.body.referenceNo}` : ''}${req.body.remarks ? ` | ${req.body.remarks}` : ''}`,
+        },
+      });
+    }
+
+    await invalidateCache('bhumione:*');
+    res.status(201).json({ success: true, data: payment });
+  })
+);
+
+router.delete(
+  '/bookings/:id/payments/:paymentId',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    await prisma.customerPayment.delete({ where: { id: Number(req.params.paymentId) } });
+    await invalidateCache('bhumione:*');
+    res.json({ success: true, message: 'Payment deleted' });
+  })
+);
+
+router.patch(
+  '/bookings/:id',
+  authenticate,
+  validate(bookingSchema.partial()),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const updated = await prisma.customerInformation.update({
+      where: { id },
+      data: req.body,
+    });
+    await invalidateCache('bhumione:*');
+    res.json({ success: true, data: updated });
   })
 );
 

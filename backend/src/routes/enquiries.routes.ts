@@ -127,6 +127,111 @@ router.get(
   })
 );
 
+async function convertEnquiryToCustomer(
+  enquiryId: number,
+  actorUserId?: number,
+  extra?: { panno?: string; dob?: string; pincode?: string; address?: string }
+) {
+  const enquiry = await prisma.enquiry.findUnique({
+    where: { id: enquiryId },
+    include: {
+      property: { select: { projectName: true } },
+      flat: { select: { id: true, plotName: true } },
+      city: true,
+      state: true,
+    },
+  });
+  if (!enquiry) return null;
+
+  const fullName = `${enquiry.firstName} ${enquiry.lastName}`.trim();
+  const existingCustomer = await prisma.customerInformation.findFirst({
+    where: {
+      OR: [
+        { mobile: enquiry.mobile },
+        { email: enquiry.email },
+        { plotNumber: enquiry.flatId },
+      ],
+    },
+  });
+
+  if (existingCustomer) {
+    return { customer: existingCustomer, enquiry, alreadyExisted: true };
+  }
+
+  const address =
+    extra?.address?.trim() ||
+    [enquiry.street, enquiry.town].filter(Boolean).join(', ') ||
+    enquiry.city?.city ||
+    '';
+
+  const customer = await prisma.customerInformation.create({
+    data: {
+      userId: enquiry.assignId || actorUserId || 1,
+      plotNumber: enquiry.flatId,
+      name: fullName,
+      mobile: enquiry.mobile,
+      email: enquiry.email,
+      address,
+      state: enquiry.state?.name || '',
+      city: enquiry.city?.city || '',
+      pincode: extra?.pincode || '',
+      dob: extra?.dob || '',
+      agentname: enquiry.sourceOfInquiry || 'Direct',
+      panno: extra?.panno || '',
+    },
+  });
+
+  await prisma.plot
+    .update({
+      where: { id: enquiry.flatId },
+      data: { status: 'Booked', customerStatus: 'Booked' },
+    })
+    .catch(() => null);
+
+  const actorName = await getActorName(actorUserId);
+  const needsUpdate = enquiry.salesStatus !== 'booked' || enquiry.lead !== 'accepted';
+  if (needsUpdate) {
+    await prisma.enquiry.update({
+      where: { id: enquiryId },
+      data: { salesStatus: 'booked', lead: 'accepted' },
+    });
+  }
+
+  await prisma.enquiryHistory.create({
+    data: {
+      enquiryId,
+      userId: actorUserId ?? null,
+      actorName,
+      actionType: 'stage_change',
+      title: 'Converted to Customer',
+      description: `Customer profile #${customer.id} created for ${enquiry.property?.projectName || 'Project'} (${enquiry.flat?.plotName || `Unit #${enquiry.flatId}`}).`,
+      oldValue: enquiry.salesStatus,
+      newValue: 'booked',
+    },
+  });
+
+  return { customer, enquiry, alreadyExisted: false };
+}
+
+router.post(
+  '/:id/convert',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const result = await convertEnquiryToCustomer(id, req.user?.id, req.body);
+    if (!result) {
+      res.status(404).json({ success: false, message: 'Enquiry not found' });
+      return;
+    }
+    await invalidateCache('bhumione:*');
+    res.status(result.alreadyExisted ? 200 : 201).json({
+      success: true,
+      data: result.customer,
+      alreadyExisted: result.alreadyExisted,
+    });
+  })
+);
+
 router.post(
   '/:id/history',
   authenticate,
@@ -186,6 +291,9 @@ router.post(
 
     if (Object.keys(updates).length > 0) {
       await prisma.enquiry.update({ where: { id }, data: updates });
+      if (updates.salesStatus === 'booked') {
+        await convertEnquiryToCustomer(id, req.user?.id).catch(() => null);
+      }
       await invalidateCache('bhumione:*');
     }
 
@@ -295,6 +403,10 @@ router.patch(
 
     if (logs.length > 0) {
       await prisma.enquiryHistory.createMany({ data: logs });
+    }
+
+    if (req.body.salesStatus === 'booked') {
+      await convertEnquiryToCustomer(id, req.user?.id).catch(() => null);
     }
 
     await invalidateCache('bhumione:*');

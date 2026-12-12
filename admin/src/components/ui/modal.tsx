@@ -9,7 +9,7 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
   children: React.ReactNode;
   footer?: React.ReactNode;
 }
@@ -20,6 +20,7 @@ const sizeClasses: Record<string, string> = {
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
   '2xl': 'max-w-5xl',
+  '3xl': 'max-w-6xl',
 };
 
 export function Modal({

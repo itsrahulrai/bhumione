@@ -27,8 +27,17 @@ import {
   PanelLeftOpen,
   Search,
   Bell,
+  UserCheck,
+  Palette,
 } from 'lucide-react';
 import { apiFetch, getTokens, setTokens } from '@/lib/api';
+import {
+  DEFAULT_WEB_SETTINGS,
+  WEB_SETTINGS_EVENT,
+  applyThemePalette,
+  loadWebSettings,
+  type WebSettings,
+} from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast';
 
@@ -48,6 +57,7 @@ const navGroups: NavGroup[] = [
   {
     title: 'SALES FEATURES',
     items: [
+      { href: '/dashboard/customers', label: 'Customers', icon: UserCheck },
       { href: '/dashboard/bookings', label: 'Booking', icon: BookOpenCheck },
       { href: '/dashboard/plots', label: 'Flats & Plots', icon: Grid3X3 },
     ],
@@ -80,11 +90,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [darkMode, setDarkMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(pathname.startsWith('/dashboard/settings'));
+  const [settingsOpen, setSettingsOpen] = useState(
+    pathname.startsWith('/dashboard/settings') || pathname.startsWith('/dashboard/web-settings')
+  );
   const [clearingCache, setClearingCache] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [userName, setUserName] = useState('Super Admin');
   const [userRole, setUserRole] = useState('Managing Director');
+  const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
+
+  useEffect(() => {
+    const initial = loadWebSettings();
+    setWebSettings(initial);
+    applyThemePalette(initial.palette);
+
+    const onWebSettingsUpdate = (e: Event) => {
+      const custom = e as CustomEvent<WebSettings>;
+      if (custom.detail) {
+        setWebSettings(custom.detail);
+        applyThemePalette(custom.detail.palette);
+      }
+    };
+    window.addEventListener(WEB_SETTINGS_EVENT, onWebSettingsUpdate);
+    return () => {
+      window.removeEventListener(WEB_SETTINGS_EVENT, onWebSettingsUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     const tokens = getTokens();
@@ -135,7 +166,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     const q = quickQuery.trim().toLowerCase();
     if (!q) return;
-    if (q.includes('book') || q.includes('cust')) router.push('/dashboard/bookings');
+    if (q.includes('cust')) router.push('/dashboard/customers');
+    else if (q.includes('book')) router.push('/dashboard/bookings');
     else if (q.includes('lead') || q.includes('enq')) router.push('/dashboard/enquiries');
     else if (q.includes('plot') || q.includes('flat')) router.push('/dashboard/plots');
     else if (q.includes('agent') || q.includes('partner')) router.push('/dashboard/agents');
@@ -187,7 +219,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       ?.label || 'Dashboard';
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-background text-foreground">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -199,7 +231,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {/* Navy Blue Sidebar (#142746) */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 bg-[#142746] text-slate-300 border-r border-white/10 flex flex-col transition-all duration-200 lg:static lg:translate-x-0 shrink-0',
+          'fixed inset-y-0 left-0 z-40 bg-[#142746] text-slate-300 border-r border-white/10 flex flex-col transition-all duration-200 lg:static lg:h-screen lg:translate-x-0 shrink-0',
           collapsed ? 'lg:w-[76px]' : 'w-64',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
@@ -209,14 +241,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="flex flex-col items-start gap-2 w-full overflow-hidden">
             <div className={cn('rounded-md bg-white shadow-xs flex items-center justify-center', collapsed ? 'p-1.5 w-10 h-10' : 'px-3 py-2 w-full')}>
               <img
-                src="/bhumi-one.png"
-                alt="BhumiOne"
+                src={webSettings.logoUrl || '/bhumi-one.png'}
+                alt={webSettings.brandName || 'BhumiOne'}
                 className={cn('object-contain transition-all', collapsed ? 'h-7 w-7' : 'h-11 w-full')}
               />
             </div>
             {!collapsed && (
               <p className="text-[10px] font-semibold tracking-widest text-slate-300 uppercase pl-0.5">
-                Build • Sell • Grow
+                {webSettings.tagline || 'Build • Sell • Grow'}
               </p>
             )}
           </Link>
@@ -242,6 +274,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 const active =
                   item.href === '/dashboard'
                     ? pathname === '/dashboard'
+                    : item.href === '/dashboard/settings'
+                    ? pathname.startsWith('/dashboard/settings') ||
+                      pathname.startsWith('/dashboard/web-settings')
                     : pathname.startsWith(item.href);
 
                 if (item.href === '/dashboard/settings') {
@@ -293,17 +328,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                               href: '/dashboard/settings?tab=payment-plans',
                               label: 'Payment Plan Maintenance',
                             },
-                          ].map((sub) => (
-                            <Link
-                              key={sub.href}
-                              href={sub.href}
-                              onClick={() => setSidebarOpen(false)}
-                              className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-orange-400 transition-colors"
-                            >
-                              <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
-                              {sub.label}
-                            </Link>
-                          ))}
+                            { href: '/dashboard/web-settings', label: 'Web Settings' },
+                          ].map((sub) => {
+                            const subActive =
+                              sub.href === '/dashboard/web-settings' &&
+                              pathname.startsWith('/dashboard/web-settings');
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                  subActive
+                                    ? 'bg-white/10 text-orange-400 font-semibold'
+                                    : 'text-slate-400 hover:bg-white/5 hover:text-orange-400'
+                                )}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
+                                {sub.label}
+                              </Link>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -386,7 +432,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-y-auto">
         <header className="h-16 bg-card/90 backdrop-blur-md border-b border-border/80 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 flex-1 max-w-xl">
             <button
