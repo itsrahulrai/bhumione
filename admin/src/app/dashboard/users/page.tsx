@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Plus,
   Pencil,
@@ -13,6 +14,10 @@ import {
   Users,
   ShieldCheck,
   Briefcase,
+  Lock,
+  Eye,
+  Save,
+  Loader2,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -35,6 +40,7 @@ interface UserItem {
   mobile: string | null;
   designation: string;
   role: 'superadmin' | 'admin' | 'salescrm' | 'crmuser' | 'guest';
+  customRole?: string | null;
   status: 'active' | 'inactive';
 }
 
@@ -42,6 +48,41 @@ interface MastersData {
   states: Array<{ id: number; name: string }>;
   cities: Array<{ id: number; city: string; stateId: number }>;
 }
+
+interface RolePermissionDTO {
+  role: string;
+  baseRole: UserItem['role'];
+  isSystem?: boolean;
+  label: string;
+  description: string;
+  dataScope: 'all' | 'own';
+  modules: Record<string, boolean>;
+  widgets: Record<string, boolean>;
+}
+
+const MODULE_LABELS: Array<{ key: string; label: string; desc: string }> = [
+  { key: 'dashboard', label: 'Dashboard Overview', desc: 'Main workspace & KPIs' },
+  { key: 'leads', label: 'Sales Inquiry / Leads', desc: 'View & follow up leads' },
+  { key: 'leadsBulkUpload', label: 'Bulk Leads Upload', desc: 'CSV/Excel lead import' },
+  { key: 'leadsAutomation', label: 'Leads Automation', desc: 'Auto-assign & escalation rules' },
+  { key: 'customers', label: 'Customers', desc: 'Converted buyer records' },
+  { key: 'booking', label: 'Booking & Allotment', desc: 'Unit booking & payments' },
+  { key: 'plots', label: 'Flats & Plots Inventory', desc: 'Unit stacking & availability' },
+  { key: 'projects', label: 'Projects', desc: 'Towers, floors & unit setup' },
+  { key: 'agents', label: 'Channel Partners', desc: 'Brokers & commission tracking' },
+  { key: 'masters', label: 'Masters', desc: 'Unit types, amenities, statuses' },
+  { key: 'settings', label: 'Settings & Web Settings', desc: 'GST, payment plans, branding' },
+  { key: 'users', label: 'Users & Role Management', desc: 'Staff accounts & permissions' },
+  { key: 'reports', label: 'Reports', desc: 'Sales & financial reports' },
+];
+
+const WIDGET_LABELS: Array<{ key: string; label: string; desc: string }> = [
+  { key: 'showValuation', label: 'Portfolio Valuation Card', desc: 'Show total ₹ Cr valuation KPI' },
+  { key: 'showInventoryChart', label: 'Inventory Absorption Chart', desc: 'Monthly available vs booked chart' },
+  { key: 'showUnitStacking', label: 'Live Unit Stacking Plan', desc: 'Interactive tower/unit grid' },
+  { key: 'canAddProject', label: 'Add Project Quick Button', desc: 'Show Add Project on dashboard' },
+  { key: 'canCreateBooking', label: 'New Booking Quick Button', desc: 'Show New Booking on dashboard' },
+];
 
 const STEPS = ['Employee Details', 'User Address', 'Roles', 'Create Password'] as const;
 
@@ -53,6 +94,12 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<UserItem | null>(null);
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
+  const [rolePerms, setRolePerms] = useState<RolePermissionDTO[]>([]);
+  const [roleCounts, setRoleCounts] = useState<Record<string, { total: number; active: number }>>({});
+  const [selectedRole, setSelectedRole] = useState<string>('salescrm');
+  const [savingRole, setSavingRole] = useState(false);
+  const [canManageRoles, setCanManageRoles] = useState(false);
 
   const [form, setForm] = useState({
     firstName: '',
@@ -70,18 +117,85 @@ export default function UsersPage() {
     cityId: '',
     pincode: '',
     role: 'salescrm' as UserItem['role'],
+    customRole: '' as string,
     status: 'active' as UserItem['status'],
     password: '',
     confirmPassword: '',
   });
 
   async function load() {
-    const [usersData, m] = await Promise.all([
+    const [usersData, m, rp] = await Promise.all([
       apiFetch<UserItem[]>('/users'),
       apiFetch<MastersData>('/settings/masters').catch(() => null),
+      apiFetch<{
+        canManage: boolean;
+        roles: RolePermissionDTO[];
+        userCountsByRole: Record<string, { total: number; active: number }>;
+      }>('/settings/role-permissions').catch(() => null),
     ]);
     setItems(usersData);
     if (m) setMasters(m);
+    if (rp) {
+      setCanManageRoles(Boolean(rp.canManage));
+      if (Array.isArray(rp.roles)) setRolePerms(rp.roles);
+      if (rp.userCountsByRole) setRoleCounts(rp.userCountsByRole);
+    }
+  }
+
+  async function handleSaveRolePermissions() {
+    const current = rolePerms.find((r) => r.role === selectedRole);
+    if (!current) return;
+    setSavingRole(true);
+    try {
+      const updated = await apiFetch<RolePermissionDTO>(`/settings/role-permissions/${selectedRole}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          dataScope: current.dataScope,
+          modules: current.modules,
+          widgets: current.widgets,
+        }),
+      });
+      setRolePerms((prev) => prev.map((r) => (r.role === selectedRole ? updated : r)));
+      window.dispatchEvent(new Event('bhumione-role-permissions-updated'));
+      toast({
+        title: 'Role Permissions Updated',
+        description: `${current.label} permissions saved and applied live.`,
+      });
+    } catch (err) {
+      toast({
+        title: 'Save Failed',
+        description: err instanceof Error ? err.message : 'Unable to update role permissions.',
+        type: 'error',
+      });
+    } finally {
+      setSavingRole(false);
+    }
+  }
+
+  function toggleRoleModule(key: string) {
+    setRolePerms((prev) =>
+      prev.map((r) =>
+        r.role === selectedRole
+          ? { ...r, modules: { ...r.modules, [key]: !r.modules[key] } }
+          : r
+      )
+    );
+  }
+
+  function toggleRoleWidget(key: string) {
+    setRolePerms((prev) =>
+      prev.map((r) =>
+        r.role === selectedRole
+          ? { ...r, widgets: { ...r.widgets, [key]: !r.widgets[key] } }
+          : r
+      )
+    );
+  }
+
+  function setRoleDataScope(scope: 'all' | 'own') {
+    setRolePerms((prev) =>
+      prev.map((r) => (r.role === selectedRole ? { ...r, dataScope: scope } : r))
+    );
   }
 
   useEffect(() => {
@@ -107,6 +221,7 @@ export default function UsersPage() {
       cityId: masters?.cities[0] ? String(masters.cities[0].id) : '',
       pincode: '',
       role: 'salescrm',
+      customRole: '',
       status: 'active',
       password: '',
       confirmPassword: '',
@@ -126,6 +241,7 @@ export default function UsersPage() {
       designation: u.designation,
       empcode: u.empcode || '',
       role: u.role,
+      customRole: u.customRole || '',
       status: u.status,
       password: '',
       confirmPassword: '',
@@ -153,6 +269,7 @@ export default function UsersPage() {
         designation: form.designation,
         empcode: form.empcode || undefined,
         role: form.role,
+        customRole: form.customRole || null,
         status: form.status,
       };
       if (form.password) payload.password = form.password;
@@ -260,10 +377,20 @@ export default function UsersPage() {
               </p>
             </div>
           </div>
-          <Button size="sm" onClick={openNew}>
-            <Plus className="h-4 w-4" />
-            Create User
-          </Button>
+          <div className="flex items-center gap-2">
+            {canManageRoles && (
+              <Link href="/dashboard/roles">
+                <Button size="sm" variant="outline">
+                  <Lock className="h-3.5 w-3.5" />
+                  Roles &amp; Permissions
+                </Button>
+              </Link>
+            )}
+            <Button size="sm" onClick={openNew}>
+              <Plus className="h-4 w-4" />
+              Create User
+            </Button>
+          </div>
         </div>
 
         <StatStrip
@@ -276,7 +403,25 @@ export default function UsersPage() {
         />
 
         <Card>
-          <CardContent className="p-5">
+          <CardContent className="p-5 space-y-4">
+            {rolePerms.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+                <span className="font-bold text-muted-foreground mr-1">Logins by Role:</span>
+                {rolePerms.map((rp) => {
+                  const cnt = roleCounts[rp.role] || { total: 0, active: 0 };
+                  return (
+                    <span
+                      key={rp.role}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-semibold"
+                    >
+                      <span>{rp.label}:</span>
+                      <span className="font-extrabold text-[#142746] dark:text-white">{cnt.active}</span>
+                      <span className="text-[10px] text-muted-foreground">/ {cnt.total}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             <DataTable
               data={items}
               columns={columns}
@@ -522,14 +667,41 @@ export default function UsersPage() {
               <div>
                 <label className="block text-xs font-semibold mb-1">Select Role *</label>
                 <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value as UserItem['role'] })}
+                  value={form.customRole || form.role}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const found = rolePerms.find((rp) => rp.role === val);
+                    if (found) {
+                      setForm({
+                        ...form,
+                        role: found.baseRole || (val as UserItem['role']),
+                        customRole: found.isSystem === false ? found.role : '',
+                      });
+                    } else {
+                      setForm({
+                        ...form,
+                        role: val as UserItem['role'],
+                        customRole: '',
+                      });
+                    }
+                  }}
                   className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
                 >
-                  <option value="superadmin">Super Admin</option>
-                  <option value="admin">Admin</option>
-                  <option value="salescrm">Sales and CRM</option>
-                  <option value="crmuser">CRM User</option>
+                  {rolePerms.length > 0 ? (
+                    rolePerms.map((rp) => (
+                      <option key={rp.role} value={rp.role}>
+                        {rp.label} {rp.isSystem === false ? '(Custom)' : ''}
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="superadmin">Super Admin</option>
+                      <option value="admin">Admin</option>
+                      <option value="salescrm">Sales Executive</option>
+                      <option value="crmuser">CRM User</option>
+                      <option value="guest">Guest</option>
+                    </>
+                  )}
                 </select>
               </div>
               <div>

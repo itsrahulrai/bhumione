@@ -813,7 +813,7 @@ export default function PropertyWorkspacePage() {
         {/* 7-Tab Workspace Card */}
         <Card className="overflow-hidden">
           {/* Colorful Sharp SaaS Tab Bar */}
-          <div className="border-b border-border bg-[#F8FAFC] dark:bg-muted/20 px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto">
+          <div className="border-b border-border bg-[#F1F5F9] dark:bg-slate-900/60 px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto">
             {TABS.map((tab) => {
               const Icon =
                 tab === 'Project Details'
@@ -850,21 +850,21 @@ export default function PropertyWorkspacePage() {
                   type="button"
                   onClick={() => setActiveTab(tab)}
                   className={cn(
-                    'px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap transition-all inline-flex items-center gap-2',
+                    'px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-2',
                     isActive
-                      ? 'bg-[#F28C00] text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-card hover:text-[#142746]'
+                      ? 'bg-[#142746] text-white shadow-sm'
+                      : 'text-[#1E293B] dark:text-slate-200 hover:bg-white dark:hover:bg-card hover:text-[#142746] hover:shadow-2xs'
                   )}
                 >
-                  <Icon className={cn('h-3.5 w-3.5', isActive ? 'text-white' : 'text-[#24569A] dark:text-sky-400')} />
+                  <Icon className={cn('h-3.5 w-3.5', isActive ? 'text-[#F28C00]' : 'text-[#24569A] dark:text-sky-400')} />
                   <span>{tab}</span>
                   {count !== null && (
                     <span
                       className={cn(
-                        'rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
+                        'rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums',
                         isActive
-                          ? 'bg-[#142746] text-white'
-                          : 'bg-[#24569A]/10 text-[#24569A] dark:bg-white/10 dark:text-sky-300'
+                          ? 'bg-[#F28C00] text-[#142746]'
+                          : 'bg-slate-200/90 text-[#142746] dark:bg-white/10 dark:text-sky-300'
                       )}
                     >
                       {count}

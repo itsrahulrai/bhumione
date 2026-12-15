@@ -52,7 +52,6 @@ const TABS = [
   { id: 'project', label: 'Project Setting' },
   { id: 'application', label: 'Application Setting' },
   { id: 'payment-plans', label: 'Payment Plan Maintenance' },
-  { id: 'banking', label: 'Booked Customers' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -698,27 +697,6 @@ function SettingsInner() {
           </div>
         )}
 
-        {/* 4. BOOKED CUSTOMERS */}
-        {activeTab === 'banking' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Booked Customers ({data?.customers.length ?? 0})</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-border">
-              {data?.customers.map((c) => (
-                <div key={c.id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-bold">{c.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {c.mobile} • {c.city}
-                    </p>
-                  </div>
-                  <Badge variant="info">Unit #{c.plotNumber}</Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
       </div>
 
       {/* All 8 Settings Modals */}

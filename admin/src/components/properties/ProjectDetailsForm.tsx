@@ -1,12 +1,21 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UploadCloud, CheckCircle2, XCircle, Building2, Ruler, MapPin, Sparkles } from 'lucide-react';
+import { UploadCloud, CheckCircle2, XCircle, Building2, Ruler, MapPin, Sparkles, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/api';
+import {
+  DEFAULT_AMENITIES,
+  WEB_SETTINGS_EVENT,
+  loadWebSettings,
+  type AmenityMasterItem,
+  type WebSettings,
+} from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 export interface StateOption {
   id: number;
@@ -80,6 +89,34 @@ export function ProjectDetailsForm({
   const [cities, setCities] = useState<CityOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [masterAmenities, setMasterAmenities] = useState<AmenityMasterItem[]>(DEFAULT_AMENITIES);
+
+  useEffect(() => {
+    const syncAmenities = (ws?: WebSettings) => {
+      const list = (ws || loadWebSettings()).amenitiesMaster || DEFAULT_AMENITIES;
+      setMasterAmenities(list.filter((a) => a.enabled !== false));
+    };
+    syncAmenities();
+    const onUpdate = (e: Event) => {
+      syncAmenities((e as CustomEvent<WebSettings>).detail);
+    };
+    window.addEventListener(WEB_SETTINGS_EVENT, onUpdate);
+    return () => window.removeEventListener(WEB_SETTINGS_EVENT, onUpdate);
+  }, []);
+
+  const selectedAmenities = form.projectAmenities
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  function toggleMasterAmenity(name: string) {
+    const lower = name.trim().toLowerCase();
+    const exists = selectedAmenities.some((s) => s.toLowerCase() === lower);
+    const next = exists
+      ? selectedAmenities.filter((s) => s.toLowerCase() !== lower)
+      : [...selectedAmenities, name.trim()];
+    setForm((prev) => ({ ...prev, projectAmenities: next.join(', ') }));
+  }
 
   useEffect(() => {
     apiFetch<{ states: StateOption[]; cities: CityOption[] }>('/settings/masters')
@@ -398,16 +435,102 @@ export function ProjectDetailsForm({
 
       {/* Section 4: Amenities & Cover Media */}
       <div className={sectionCls}>
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#24569A] dark:text-sky-400">
-          <Sparkles className="h-3.5 w-3.5" />
-          04. Amenities, Features & Cover Image
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#24569A] dark:text-sky-400">
+            <Sparkles className="h-3.5 w-3.5" />
+            04. Amenities, Features &amp; Cover Image
+          </div>
+          <Link
+            href="/dashboard/masters?tab=amenities"
+            className="text-[11px] font-bold text-[#142746] dark:text-sky-400 hover:underline"
+          >
+            + Manage Amenities in Masters &rarr;
+          </Link>
         </div>
+
+        {/* Master Amenities Picker */}
+        <div className="rounded-lg border border-border bg-card p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#142746] dark:text-white">
+              Select from Master Amenities ({selectedAmenities.length} selected)
+            </p>
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  const merged = [...selectedAmenities];
+                  for (const am of masterAmenities) {
+                    if (!merged.some((x) => x.toLowerCase() === am.name.trim().toLowerCase())) {
+                      merged.push(am.name.trim());
+                    }
+                  }
+                  setForm((prev) => ({ ...prev, projectAmenities: merged.join(', ') }));
+                }}
+                className="text-emerald-700 dark:text-emerald-400 hover:underline"
+              >
+                Select All
+              </button>
+              <span className="text-muted-foreground">&bull;</span>
+              <button
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, projectAmenities: '' }))}
+                className="text-slate-500 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {masterAmenities.map((am) => {
+              const active = selectedAmenities.some(
+                (s) => s.toLowerCase() === am.name.trim().toLowerCase()
+              );
+              return (
+                <button
+                  key={am.id}
+                  type="button"
+                  title={`${am.name} (${am.category})`}
+                  onClick={() => toggleMasterAmenity(am.name)}
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer',
+                    active
+                      ? 'bg-[#142746] text-white border-[#142746] shadow-2xs'
+                      : 'bg-slate-50/70 text-[#0F172A] border-slate-200 hover:bg-white hover:border-[#142746]/40 dark:bg-slate-900/40 dark:text-slate-100 dark:border-slate-700'
+                  )}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11.5px] font-semibold truncate">{am.name}</p>
+                    <p
+                      className={cn(
+                        'text-[9.5px] font-medium truncate',
+                        active ? 'text-[#FCD34D]' : 'text-slate-500 dark:text-slate-400'
+                      )}
+                    >
+                      {am.category}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      'h-4 w-4 rounded-full flex items-center justify-center shrink-0 border transition-colors',
+                      active
+                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800'
+                    )}
+                  >
+                    {active && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Project Amenities</label>
+            <label className={labelCls}>Project Amenities (Selected + Custom)</label>
             <textarea
               className={textareaCls}
-              placeholder="Clubhouse, Swimming Pool, Gym, 24x7 Security..."
+              placeholder="Click master chips above or type custom amenities..."
               value={form.projectAmenities}
               onChange={(e) => setForm({ ...form, projectAmenities: e.target.value })}
             />

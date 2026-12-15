@@ -117,7 +117,13 @@ interface QuotationBuilderProps {
     plot: {
       plotName: string;
       costPer: string;
-      property: { projectName: string; address: string } | null;
+      property: {
+        projectName: string;
+        address: string;
+        projectAmenities?: string | null;
+        projectFeatures?: string | null;
+        reraNumber?: string | null;
+      } | null;
       tower: { towerName: string } | null;
       floor: { floorNumber: string } | null;
       unitCategory: {
@@ -164,6 +170,15 @@ export function QuotationBuilder({ customer, onSaveLog }: QuotationBuilderProps)
     ? `${customer.enquiry.assignee.firstName} ${customer.enquiry.assignee.lastName}`.trim()
     : 'Sales Executive';
 
+  const projectAmenitiesFormatted = customer.plot?.property?.projectAmenities
+    ? customer.plot.property.projectAmenities
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => `• ${s}`)
+        .join('\n')
+    : '';
+
   const [quote, setQuote] = useState<DynamicQuotationState>({
     quotationNo: `QTN-${new Date().getFullYear()}-${String(customer.id).padStart(4, '0')}`,
     issueDate: new Date().toISOString().slice(0, 10),
@@ -183,6 +198,7 @@ export function QuotationBuilder({ customer, onSaveLog }: QuotationBuilderProps)
     gstPercent: 5,
     includePaymentPlan: true,
     amenities:
+      projectAmenitiesFormatted ||
       '• 24×7 Gated Security & CCTV Surveillance\n• Landscaped Central Park & Jogging Track\n• Clubhouse, Gym & Indoor Games\n• 100% Power Backup & Rainwater Harvesting\n• High-Speed Elevators & Fire Safety Compliance',
     bankDetails:
       'Account Name: BhumiOne Infratech Pvt. Ltd.\nBank: HDFC Bank | Branch: Varanasi Main\nA/C No: 50200012345678 | IFSC: HDFC0000123\nUPI ID: bhumione@okaxis',
@@ -849,9 +865,26 @@ export function QuotationBuilder({ customer, onSaveLog }: QuotationBuilderProps)
                   3. Amenities & Bank / UPI Details
                 </h3>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1.5">
-                    Amenities & Highlights (Rich Text)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-[10px] font-bold uppercase text-black dark:text-white">
+                      Amenities &amp; Highlights (Rich Text)
+                    </label>
+                    {projectAmenitiesFormatted && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuote((prev) => ({ ...prev, amenities: projectAmenitiesFormatted }));
+                          toast({
+                            title: 'Amenities Synced',
+                            description: 'Loaded selected amenities from project details.',
+                          });
+                        }}
+                        className="text-[10.5px] font-bold text-[#142746] dark:text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Sync from Project &rarr;
+                      </button>
+                    )}
+                  </div>
                   <RichTextEditor
                     value={quote.amenities}
                     onChange={(html) => setQuote({ ...quote, amenities: html })}

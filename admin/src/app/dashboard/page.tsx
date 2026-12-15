@@ -38,6 +38,19 @@ interface SummaryData {
     totalAgents: number;
     totalCustomers: number;
   };
+  funnel?: {
+    total: number;
+    hot: number;
+    visited: number;
+    booked: number;
+  };
+  roleScope?: {
+    role: string;
+    label: string;
+    dataScope: 'all' | 'own';
+    modules: Record<string, boolean>;
+    widgets: Record<string, boolean>;
+  };
   recentProperties: Array<{
     id: number;
     projectName: string;
@@ -168,10 +181,20 @@ export default function DashboardPage() {
       ).toFixed(1)
     : '0.0';
 
-  const totalEnq = data?.kpis.totalEnquiries || 0;
-  const hotEnq = data?.kpis.hotEnquiries || 0;
-  const bookedEnq = data?.recentEnquiries.filter((e) => e.salesStatus === 'booked').length || 0;
-  const visitedEnq = data?.recentEnquiries.filter((e) => e.salesStatus === 'visited').length || 0;
+  const totalEnq = data?.funnel?.total ?? data?.kpis.totalEnquiries ?? 0;
+  const hotEnq = data?.funnel?.hot ?? data?.kpis.hotEnquiries ?? 0;
+  const bookedEnq = data?.funnel?.booked ?? (data?.recentEnquiries.filter((e) => e.salesStatus === 'booked').length || 0);
+  const visitedEnq = data?.funnel?.visited ?? (data?.recentEnquiries.filter((e) => e.salesStatus === 'visited').length || 0);
+
+  const roleScope = data?.roleScope;
+  const isOwnScope = roleScope?.dataScope === 'own';
+  const showValuation = roleScope ? roleScope.widgets?.showValuation !== false : true;
+  const showInventoryChart = roleScope ? roleScope.widgets?.showInventoryChart !== false : true;
+  const showUnitStacking = roleScope ? roleScope.widgets?.showUnitStacking !== false : true;
+  const canReports = roleScope ? roleScope.modules?.reports !== false : true;
+  const canImportLeads = roleScope ? roleScope.modules?.leadsBulkUpload !== false : true;
+  const canAddProject = roleScope ? roleScope.widgets?.canAddProject !== false : true;
+  const canCreateBooking = roleScope ? roleScope.widgets?.canCreateBooking !== false : true;
 
   const bars = CHART_DATA[range];
 
@@ -181,38 +204,62 @@ export default function DashboardPage() {
         {/* Clean SaaS Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#142746] dark:text-white">
-              Executive Overview
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight text-[#142746] dark:text-white">
+                {isOwnScope ? 'My Sales Workspace' : 'Executive Overview'}
+              </h1>
+              {roleScope && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border',
+                    isOwnScope
+                      ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  )}
+                >
+                  {roleScope.label} • {isOwnScope ? 'Assigned Data Only' : 'Full Portfolio'}
+                </span>
+              )}
+            </div>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Real-time portfolio valuation, unit stacking inventory, and sales funnel.
+              {isOwnScope
+                ? 'Your assigned leads, conversion funnel, and live unit availability.'
+                : 'Real-time portfolio valuation, unit stacking inventory, and sales funnel.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/dashboard/reports">
-              <Button size="sm" variant="outline">
-                <BarChart3 className="h-3.5 w-3.5" />
-                Reports
-              </Button>
-            </Link>
-            <Link href="/dashboard/bulk-leads">
-              <Button size="sm" variant="outline">
-                <CloudUpload className="h-3.5 w-3.5" />
-                Import Leads
-              </Button>
-            </Link>
-            <Link href="/dashboard/properties/new">
-              <Button size="sm" variant="teal">
-                <Building2 className="h-3.5 w-3.5" />
-                Add Project
-              </Button>
-            </Link>
-            <Link href="/dashboard/bookings">
-              <Button size="sm">
-                <Plus className="h-3.5 w-3.5" />
-                New Booking
-              </Button>
-            </Link>
+            {canReports && (
+              <Link href="/dashboard/reports">
+                <Button size="sm" variant="outline">
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  Reports
+                </Button>
+              </Link>
+            )}
+            {canImportLeads && (
+              <Link href="/dashboard/bulk-leads">
+                <Button size="sm" variant="outline">
+                  <CloudUpload className="h-3.5 w-3.5" />
+                  Import Leads
+                </Button>
+              </Link>
+            )}
+            {canAddProject && (
+              <Link href="/dashboard/properties/new">
+                <Button size="sm" variant="teal">
+                  <Building2 className="h-3.5 w-3.5" />
+                  Add Project
+                </Button>
+              </Link>
+            )}
+            {canCreateBooking && (
+              <Link href="/dashboard/bookings">
+                <Button size="sm">
+                  <Plus className="h-3.5 w-3.5" />
+                  New Booking
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -222,8 +269,14 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* 4 KPI Cards with Colored Backgrounds, Crisp White Text & High-Contrast Icons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* KPI Cards with Colored Backgrounds, Crisp White Text & High-Contrast Icons */}
+        <div
+          className={cn(
+            'grid grid-cols-1 sm:grid-cols-2 gap-4',
+            showValuation ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+          )}
+        >
+          {showValuation && (
           <Card className="border-0 bg-gradient-to-br from-[#142746] to-[#1D355B] text-white shadow-sm ring-1 ring-inset ring-white/10 hover:shadow-md transition-shadow">
             <CardContent className="p-5 space-y-3.5">
               <div className="flex items-start justify-between gap-3">
@@ -249,6 +302,7 @@ export default function DashboardPage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           <Card className="border-0 bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow-sm ring-1 ring-inset ring-white/10 hover:shadow-md transition-shadow">
             <CardContent className="p-5 space-y-3.5">
@@ -330,6 +384,7 @@ export default function DashboardPage() {
 
         {/* Middle Row: Absorption Chart (7 cols) + Sales Conversion Funnel (5 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {showInventoryChart && (
           <Card className="lg:col-span-7">
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -437,9 +492,10 @@ export default function DashboardPage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* Sales Conversion Funnel */}
-          <Card className="lg:col-span-5">
+          <Card className={showInventoryChart ? 'lg:col-span-5' : 'lg:col-span-12'}>
             <CardContent className="p-5 flex flex-col justify-between h-full space-y-4">
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-border pb-3">
@@ -523,6 +579,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Live Unit Stacking Plan (Real Estate SaaS Signature Widget) */}
+        {showUnitStacking && (
         <Card>
           <CardContent className="p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-border pb-3.5">
@@ -693,6 +750,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         {/* Bottom Tables Row */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

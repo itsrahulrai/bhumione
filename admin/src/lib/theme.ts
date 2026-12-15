@@ -53,6 +53,190 @@ const STORAGE_KEY = 'bhumione-theme-palette';
 const WEB_SETTINGS_KEY = 'bhumione-web-settings';
 export const WEB_SETTINGS_EVENT = 'bhumione-web-settings-updated';
 
+export interface UnitStatusConfig {
+  key: string;
+  label: string;
+  color: string;
+  enabled: boolean;
+}
+
+export const DEFAULT_UNIT_STATUSES: UnitStatusConfig[] = [
+  { key: 'Available', label: 'Available', color: '#15803D', enabled: true },
+  { key: 'Hold', label: 'Hold', color: '#D97706', enabled: true },
+  { key: 'Blocked', label: 'Blocked', color: '#78350F', enabled: true },
+  { key: 'Booked', label: 'Booked', color: '#2563EB', enabled: true },
+  { key: 'Agreement', label: 'Agreement', color: '#7C3AED', enabled: true },
+  { key: 'Registered', label: 'Registered', color: '#1E3A8A', enabled: true },
+  { key: 'Posession', label: 'Possession', color: '#0D9488', enabled: true },
+  { key: 'Cancelled', label: 'Cancelled', color: '#64748B', enabled: true },
+  { key: 'OwnerFlat', label: 'Owner Flat', color: '#4338CA', enabled: true },
+  { key: 'Transferred', label: 'Transferred', color: '#9333EA', enabled: true },
+];
+
+export interface LeadStatusConfig {
+  id: string;
+  name: string;
+  color: string;
+  stage: 'open' | 'won' | 'lost';
+  enabled: boolean;
+}
+
+export const DEFAULT_LEAD_STATUSES: LeadStatusConfig[] = [
+  { id: 'new', name: 'New', color: '#2563EB', stage: 'open', enabled: true },
+  { id: 'contacted', name: 'Contacted', color: '#0284C7', stage: 'open', enabled: true },
+  { id: 'site-visit', name: 'Site Visit Scheduled', color: '#D97706', stage: 'open', enabled: true },
+  { id: 'negotiation', name: 'Negotiation', color: '#7C3AED', stage: 'open', enabled: true },
+  { id: 'booked', name: 'Booked', color: '#16A34A', stage: 'won', enabled: true },
+  { id: 'lost', name: 'Lost / Closed', color: '#DC2626', stage: 'lost', enabled: true },
+];
+
+export interface LeadSourceConfig {
+  id: string;
+  name: string;
+  channel: 'Digital' | 'Portal' | 'Offline' | 'Referral';
+  enabled: boolean;
+}
+
+export const DEFAULT_LEAD_SOURCES: LeadSourceConfig[] = [
+  { id: 'website', name: 'Website / Landing Page', channel: 'Digital', enabled: true },
+  { id: 'meta-ads', name: 'Facebook / Instagram Ads', channel: 'Digital', enabled: true },
+  { id: 'google-ads', name: 'Google Search Ads', channel: 'Digital', enabled: true },
+  { id: 'magicbricks', name: 'MagicBricks / 99acres', channel: 'Portal', enabled: true },
+  { id: 'walkin', name: 'Direct Site Walk-in', channel: 'Offline', enabled: true },
+  { id: 'channel-partner', name: 'Channel Partner / Broker', channel: 'Referral', enabled: true },
+];
+
+export interface AmenityMasterItem {
+  id: string;
+  name: string;
+  category: 'Clubhouse' | 'Security' | 'Green & Wellness' | 'Utilities' | 'Sports';
+  enabled: boolean;
+}
+
+export const DEFAULT_AMENITIES: AmenityMasterItem[] = [
+  { id: 'security', name: '24x7 Gated Security & CCTV Surveillance', category: 'Security', enabled: true },
+  { id: 'clubhouse', name: 'Grand Clubhouse, Gym & Indoor Games', category: 'Clubhouse', enabled: true },
+  { id: 'park', name: 'Landscaped Central Park & Jogging Track', category: 'Green & Wellness', enabled: true },
+  { id: 'power', name: '100% Power Backup & Rainwater Harvesting', category: 'Utilities', enabled: true },
+  { id: 'pool', name: 'Swimming Pool & Kids Play Zone', category: 'Sports', enabled: true },
+  { id: 'ev', name: 'EV Charging Bays & Covered Car Parking', category: 'Utilities', enabled: true },
+];
+
+export interface UnitTypeMasterItem {
+  id: string;
+  name: string;
+  category: 'Residential' | 'Commercial' | 'Land / Plot';
+  enabled: boolean;
+}
+
+export const DEFAULT_UNIT_TYPES: UnitTypeMasterItem[] = [
+  { id: '1bhk', name: '1 BHK', category: 'Residential', enabled: true },
+  { id: '2bhk', name: '2 BHK', category: 'Residential', enabled: true },
+  { id: '3bhk', name: '3 BHK', category: 'Residential', enabled: true },
+  { id: '4bhk', name: '4 BHK', category: 'Residential', enabled: true },
+  { id: 'penthouse', name: 'Penthouse / Duplex', category: 'Residential', enabled: true },
+  { id: 'shop', name: 'Retail Shop', category: 'Commercial', enabled: true },
+  { id: 'office', name: 'Office Space', category: 'Commercial', enabled: true },
+  { id: 'plot', name: 'Residential Plot', category: 'Land / Plot', enabled: true },
+];
+
+export interface UnitFacingMasterItem {
+  id: string;
+  name: string;
+  vastuNote: string;
+  enabled: boolean;
+}
+
+export const DEFAULT_UNIT_FACINGS: UnitFacingMasterItem[] = [
+  { id: 'east', name: 'East', vastuNote: 'Vastu Preferred · Morning Sun', enabled: true },
+  { id: 'north', name: 'North', vastuNote: 'Vastu Preferred · Kuber Direction', enabled: true },
+  { id: 'north-east', name: 'North-East', vastuNote: 'Ishan Kon · Most Auspicious', enabled: true },
+  { id: 'west', name: 'West', vastuNote: 'Evening Breeze', enabled: true },
+  { id: 'south', name: 'South', vastuNote: 'Standard', enabled: true },
+  { id: 'corner-park', name: 'Corner / Park Facing', vastuNote: 'Premium PLC Applicable', enabled: true },
+];
+
+export interface ChargeHeadMasterItem {
+  id: string;
+  name: string;
+  defaultAmount: number;
+  taxCategory: 'property' | 'ancillary' | 'exempt';
+  enabled: boolean;
+}
+
+export const DEFAULT_CHARGE_HEADS: ChargeHeadMasterItem[] = [
+  { id: 'plc', name: 'Preferred Location / Floor Rise (PLC)', defaultAmount: 100000, taxCategory: 'property', enabled: true },
+  { id: 'clubhouse', name: 'Clubhouse Membership & Amenities', defaultAmount: 150000, taxCategory: 'property', enabled: true },
+  { id: 'parking', name: 'Allotted Covered Car Parking', defaultAmount: 200000, taxCategory: 'property', enabled: true },
+  { id: 'ifms', name: 'Interest-Free Maintenance Security (IFMS)', defaultAmount: 75000, taxCategory: 'ancillary', enabled: true },
+  { id: 'legal', name: 'Legal & Documentation Charges', defaultAmount: 35000, taxCategory: 'ancillary', enabled: true },
+  { id: 'meter', name: 'Electric & Water Meter Connection', defaultAmount: 45000, taxCategory: 'ancillary', enabled: true },
+  { id: 'stamp-duty', name: 'Stamp Duty (Govt Levy)', defaultAmount: 0, taxCategory: 'exempt', enabled: true },
+  { id: 'registration', name: 'Registration Fee (Govt Levy)', defaultAmount: 0, taxCategory: 'exempt', enabled: true },
+];
+
+export interface BankPartnerMasterItem {
+  id: string;
+  bankName: string;
+  apfNumber: string;
+  roiRange: string;
+  enabled: boolean;
+}
+
+export const DEFAULT_BANK_PARTNERS: BankPartnerMasterItem[] = [
+  { id: 'sbi', bankName: 'State Bank of India (SBI)', apfNumber: 'APF/SBI/2026/104', roiRange: '8.40% – 8.85%', enabled: true },
+  { id: 'hdfc', bankName: 'HDFC Bank Home Loans', apfNumber: 'APF/HDFC/2026/219', roiRange: '8.50% – 9.00%', enabled: true },
+  { id: 'icici', bankName: 'ICICI Bank Ltd.', apfNumber: 'APF/ICICI/2026/088', roiRange: '8.65% – 9.15%', enabled: true },
+  { id: 'axis', bankName: 'Axis Bank Home Finance', apfNumber: 'APF/AXIS/2026/312', roiRange: '8.70% – 9.20%', enabled: true },
+  { id: 'lic', bankName: 'LIC Housing Finance', apfNumber: 'APF/LICHF/2026/045', roiRange: '8.45% – 8.95%', enabled: true },
+];
+
+export interface PaymentModeMasterItem {
+  id: string;
+  name: string;
+  requiresRefNo: boolean;
+  enabled: boolean;
+}
+
+export const DEFAULT_PAYMENT_MODES: PaymentModeMasterItem[] = [
+  { id: 'cheque', name: 'Cheque / PDC', requiresRefNo: true, enabled: true },
+  { id: 'neft', name: 'NEFT / RTGS / IMPS', requiresRefNo: true, enabled: true },
+  { id: 'upi', name: 'UPI / QR Transfer', requiresRefNo: true, enabled: true },
+  { id: 'dd', name: 'Demand Draft (DD)', requiresRefNo: true, enabled: true },
+  { id: 'loan', name: 'Bank Home Loan Disbursement', requiresRefNo: true, enabled: true },
+  { id: 'gateway', name: 'Online Payment Gateway', requiresRefNo: false, enabled: true },
+];
+
+export interface LeadsAutomationConfig {
+  followUpAlertEnabled: boolean;
+  missedAlertAfterMinutes: number;
+  alertExecutive: boolean;
+  alertManager: boolean;
+  alertChannels: { inApp: boolean; whatsapp: boolean; email: boolean };
+  assignmentMode: 'auto' | 'manual' | 'hybrid';
+  hybridStartTime: string;
+  hybridEndTime: string;
+  autoAssignSources: string[];
+  distributionStrategy: 'workload_performance' | 'lowest_workload' | 'round_robin';
+  maxLeadsPerExecutive: number;
+  excludedExecutiveIds: number[];
+}
+
+export const DEFAULT_LEADS_AUTOMATION: LeadsAutomationConfig = {
+  followUpAlertEnabled: true,
+  missedAlertAfterMinutes: 30,
+  alertExecutive: true,
+  alertManager: true,
+  alertChannels: { inApp: true, whatsapp: true, email: false },
+  assignmentMode: 'auto',
+  hybridStartTime: '09:30',
+  hybridEndTime: '19:00',
+  autoAssignSources: ['Website', 'Facebook / Instagram Ads', 'Google Search Ads'],
+  distributionStrategy: 'workload_performance',
+  maxLeadsPerExecutive: 25,
+  excludedExecutiveIds: [],
+};
+
 export interface PaymentGatewayConfig {
   id: string;
   name: string;
@@ -136,6 +320,17 @@ export interface WebSettings {
   smsApiKey: string;
   smsSenderId: string;
   paymentGateways: PaymentGatewayConfig[];
+  unitStatuses: UnitStatusConfig[];
+  unitStatusesVersion?: number;
+  leadStatuses: LeadStatusConfig[];
+  leadSources: LeadSourceConfig[];
+  amenitiesMaster: AmenityMasterItem[];
+  unitTypesMaster: UnitTypeMasterItem[];
+  unitFacingsMaster: UnitFacingMasterItem[];
+  chargeHeadsMaster: ChargeHeadMasterItem[];
+  bankPartnersMaster: BankPartnerMasterItem[];
+  paymentModesMaster: PaymentModeMasterItem[];
+  leadsAutomation: LeadsAutomationConfig;
   mapsEnabled: boolean;
   googleMapsApiKey: string;
   webhookUrl: string;
@@ -267,6 +462,17 @@ export const DEFAULT_WEB_SETTINGS: WebSettings = {
     },
   ],
   mapsEnabled: true,
+  unitStatuses: DEFAULT_UNIT_STATUSES,
+  unitStatusesVersion: 2,
+  leadStatuses: DEFAULT_LEAD_STATUSES,
+  leadSources: DEFAULT_LEAD_SOURCES,
+  amenitiesMaster: DEFAULT_AMENITIES,
+  unitTypesMaster: DEFAULT_UNIT_TYPES,
+  unitFacingsMaster: DEFAULT_UNIT_FACINGS,
+  chargeHeadsMaster: DEFAULT_CHARGE_HEADS,
+  bankPartnersMaster: DEFAULT_BANK_PARTNERS,
+  paymentModesMaster: DEFAULT_PAYMENT_MODES,
+  leadsAutomation: DEFAULT_LEADS_AUTOMATION,
   googleMapsApiKey: '',
   webhookUrl: 'https://api.bhumione.com/api/v1/enquiries/webhook',
   webhookSecret: 'whsec_bhumione_live_key',
@@ -289,6 +495,48 @@ export function loadWebSettings(): WebSettings {
         Array.isArray(parsed.paymentGateways) && parsed.paymentGateways.length > 0
           ? parsed.paymentGateways
           : DEFAULT_WEB_SETTINGS.paymentGateways,
+      unitStatuses:
+        parsed.unitStatusesVersion === 2 &&
+        Array.isArray(parsed.unitStatuses) &&
+        parsed.unitStatuses.length > 0
+          ? parsed.unitStatuses
+          : DEFAULT_UNIT_STATUSES,
+      unitStatusesVersion: 2,
+      leadStatuses:
+        Array.isArray(parsed.leadStatuses) && parsed.leadStatuses.length > 0
+          ? parsed.leadStatuses
+          : DEFAULT_LEAD_STATUSES,
+      leadSources:
+        Array.isArray(parsed.leadSources) && parsed.leadSources.length > 0
+          ? parsed.leadSources
+          : DEFAULT_LEAD_SOURCES,
+      amenitiesMaster:
+        Array.isArray(parsed.amenitiesMaster) && parsed.amenitiesMaster.length > 0
+          ? parsed.amenitiesMaster
+          : DEFAULT_AMENITIES,
+      unitTypesMaster:
+        Array.isArray(parsed.unitTypesMaster) && parsed.unitTypesMaster.length > 0
+          ? parsed.unitTypesMaster
+          : DEFAULT_UNIT_TYPES,
+      unitFacingsMaster:
+        Array.isArray(parsed.unitFacingsMaster) && parsed.unitFacingsMaster.length > 0
+          ? parsed.unitFacingsMaster
+          : DEFAULT_UNIT_FACINGS,
+      chargeHeadsMaster:
+        Array.isArray(parsed.chargeHeadsMaster) && parsed.chargeHeadsMaster.length > 0
+          ? parsed.chargeHeadsMaster
+          : DEFAULT_CHARGE_HEADS,
+      bankPartnersMaster:
+        Array.isArray(parsed.bankPartnersMaster) && parsed.bankPartnersMaster.length > 0
+          ? parsed.bankPartnersMaster
+          : DEFAULT_BANK_PARTNERS,
+      paymentModesMaster:
+        Array.isArray(parsed.paymentModesMaster) && parsed.paymentModesMaster.length > 0
+          ? parsed.paymentModesMaster
+          : DEFAULT_PAYMENT_MODES,
+      leadsAutomation: parsed.leadsAutomation
+        ? { ...DEFAULT_LEADS_AUTOMATION, ...parsed.leadsAutomation }
+        : DEFAULT_LEADS_AUTOMATION,
       palette: parsed.palette?.background ? parsed.palette : DEFAULT_THEME,
     };
   } catch {
@@ -298,9 +546,10 @@ export function loadWebSettings(): WebSettings {
 
 export function saveWebSettings(settings: WebSettings): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(WEB_SETTINGS_KEY, JSON.stringify(settings));
-  applyThemePalette(settings.palette, true);
-  window.dispatchEvent(new CustomEvent(WEB_SETTINGS_EVENT, { detail: settings }));
+  const payload: WebSettings = { ...settings, unitStatusesVersion: 2 };
+  localStorage.setItem(WEB_SETTINGS_KEY, JSON.stringify(payload));
+  applyThemePalette(payload.palette, true);
+  window.dispatchEvent(new CustomEvent(WEB_SETTINGS_EVENT, { detail: payload }));
 }
 
 export function hexToHslChannels(hex: string): string {

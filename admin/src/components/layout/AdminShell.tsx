@@ -29,6 +29,10 @@ import {
   Bell,
   UserCheck,
   Palette,
+  Layers,
+  Tag,
+  Share2,
+  Sparkles,
 } from 'lucide-react';
 import { apiFetch, getTokens, setTokens } from '@/lib/api';
 import {
@@ -65,10 +69,15 @@ const navGroups: NavGroup[] = [
   {
     title: 'CRM FEATURES',
     items: [
-      { href: '/dashboard/bulk-leads', label: 'Bulk Leads Upload', icon: CloudUpload },
+      { href: '/dashboard/enquiries', label: 'Leads', icon: MessageSquareMore },
       { href: '/dashboard/properties', label: 'Projects', icon: Building2 },
-      { href: '/dashboard/enquiries', label: 'Sales Inquiry', icon: MessageSquareMore },
       { href: '/dashboard/agents', label: 'Channel Partners', icon: Users },
+    ],
+  },
+  {
+    title: 'MASTERS',
+    items: [
+      { href: '/dashboard/masters', label: 'Masters', icon: Layers },
     ],
   },
   {
@@ -90,13 +99,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [darkMode, setDarkMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<
+    Array<{ id: number; title: string; message: string; isRead: boolean; createdAt: string }>
+  >([]);
+  const [leadsOpen, setLeadsOpen] = useState(
+    pathname.startsWith('/dashboard/enquiries') ||
+      pathname.startsWith('/dashboard/bulk-leads') ||
+      pathname.startsWith('/dashboard/leads-automation')
+  );
   const [settingsOpen, setSettingsOpen] = useState(
     pathname.startsWith('/dashboard/settings') || pathname.startsWith('/dashboard/web-settings')
+  );
+  const [mastersOpen, setMastersOpen] = useState(
+    pathname.startsWith('/dashboard/masters') || pathname.startsWith('/dashboard/status-master')
+  );
+  const [usersOpen, setUsersOpen] = useState(
+    pathname.startsWith('/dashboard/users') || pathname.startsWith('/dashboard/roles')
   );
   const [clearingCache, setClearingCache] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [userName, setUserName] = useState('Super Admin');
   const [userRole, setUserRole] = useState('Managing Director');
+  const [roleModules, setRoleModules] = useState<Record<string, boolean> | null>(null);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
 
   useEffect(() => {
@@ -138,6 +163,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       document.documentElement.classList.add('dark');
       setDarkMode(true);
     }
+
+    apiFetch<Array<{ id: number; title: string; message: string; isRead: boolean; createdAt: string }>>(
+      '/lead-automation/notifications'
+    )
+      .then((res) => {
+        if (Array.isArray(res)) setNotifications(res);
+      })
+      .catch(() => {});
+
+    const fetchRolePerms = () => {
+      apiFetch<{ myRole?: { modules?: Record<string, boolean>; label?: string } }>(
+        '/settings/role-permissions'
+      )
+        .then((res) => {
+          if (res?.myRole?.modules) setRoleModules(res.myRole.modules);
+        })
+        .catch(() => {});
+    };
+    fetchRolePerms();
+    window.addEventListener('bhumione-role-permissions-updated', fetchRolePerms);
+    return () => {
+      window.removeEventListener('bhumione-role-permissions-updated', fetchRolePerms);
+    };
   }, [router]);
 
   function toggleTheme() {
@@ -262,7 +310,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {navGroups.map((group, gIdx) => (
+          {navGroups
+            .map((group) => {
+              const moduleByHref: Record<string, string> = {
+                '/dashboard': 'dashboard',
+                '/dashboard/customers': 'customers',
+                '/dashboard/bookings': 'booking',
+                '/dashboard/plots': 'plots',
+                '/dashboard/enquiries': 'leads',
+                '/dashboard/properties': 'projects',
+                '/dashboard/agents': 'agents',
+                '/dashboard/masters': 'masters',
+                '/dashboard/settings': 'settings',
+                '/dashboard/users': 'users',
+                '/dashboard/reports': 'reports',
+              };
+              const visibleItems = roleModules
+                ? group.items.filter((it) => {
+                    const key = moduleByHref[it.href];
+                    return key ? roleModules[key] !== false : true;
+                  })
+                : group.items;
+              return { ...group, items: visibleItems };
+            })
+            .filter((g) => g.items.length > 0)
+            .map((group, gIdx) => (
             <div key={gIdx} className="space-y-1">
               {group.title && !collapsed && (
                 <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">
@@ -274,10 +346,159 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 const active =
                   item.href === '/dashboard'
                     ? pathname === '/dashboard'
+                    : item.href === '/dashboard/enquiries'
+                    ? pathname.startsWith('/dashboard/enquiries') ||
+                      pathname.startsWith('/dashboard/bulk-leads') ||
+                      pathname.startsWith('/dashboard/leads-automation')
+                    : item.href === '/dashboard/masters'
+                    ? pathname.startsWith('/dashboard/masters') ||
+                      pathname.startsWith('/dashboard/status-master')
                     : item.href === '/dashboard/settings'
                     ? pathname.startsWith('/dashboard/settings') ||
                       pathname.startsWith('/dashboard/web-settings')
+                    : item.href === '/dashboard/users'
+                    ? pathname.startsWith('/dashboard/users') ||
+                      pathname.startsWith('/dashboard/roles')
                     : pathname.startsWith(item.href);
+
+                if (item.href === '/dashboard/enquiries') {
+                  return (
+                    <div key={item.href} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setLeadsOpen((o) => !o)}
+                        title={collapsed ? item.label : undefined}
+                        className={cn(
+                          'w-full group flex items-center justify-between gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors',
+                          collapsed && 'justify-center px-2',
+                          active
+                            ? 'bg-[#24569A]/50 text-white border-l-2 border-[#F28C00]'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        )}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-white' : 'text-slate-400 group-hover:text-orange-400'
+                            )}
+                          />
+                          {!collapsed && <span className="truncate">Leads</span>}
+                        </span>
+                        {!collapsed && (
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform',
+                              leadsOpen && 'rotate-180'
+                            )}
+                          />
+                        )}
+                      </button>
+
+                      {leadsOpen && !collapsed && (
+                        <div className="pl-7 space-y-1">
+                          {[
+                            { href: '/dashboard/enquiries', label: 'All Leads', modKey: 'leads' },
+                            { href: '/dashboard/bulk-leads', label: 'Bulk Leads Upload', modKey: 'leadsBulkUpload' },
+                            { href: '/dashboard/leads-automation', label: 'Leads Automation', modKey: 'leadsAutomation' },
+                          ]
+                            .filter((sub) => (!roleModules ? true : roleModules[sub.modKey] !== false))
+                            .map((sub) => {
+                            const subActive = pathname.startsWith(sub.href);
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                  subActive
+                                    ? 'bg-white/10 text-orange-400 font-semibold'
+                                    : 'text-slate-400 hover:bg-white/5 hover:text-orange-400'
+                                )}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
+                                {sub.label}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (item.href === '/dashboard/masters') {
+                  return (
+                    <div key={item.href} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setMastersOpen((o) => !o)}
+                        title={collapsed ? item.label : undefined}
+                        className={cn(
+                          'w-full group flex items-center justify-between gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors',
+                          collapsed && 'justify-center px-2',
+                          active
+                            ? 'bg-[#24569A]/50 text-white border-l-2 border-[#F28C00]'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        )}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-white' : 'text-slate-400 group-hover:text-orange-400'
+                            )}
+                          />
+                          {!collapsed && <span className="truncate">Masters</span>}
+                        </span>
+                        {!collapsed && (
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform',
+                              mastersOpen && 'rotate-180'
+                            )}
+                          />
+                        )}
+                      </button>
+
+                      {mastersOpen && !collapsed && (
+                        <div className="pl-7 space-y-1">
+                          {[
+                            { href: '/dashboard/status-master', label: 'Flat Status' },
+                            { href: '/dashboard/masters?tab=unit-types', label: 'Unit Types' },
+                            { href: '/dashboard/masters?tab=amenities', label: 'Project Amenities' },
+                            { href: '/dashboard/settings?tab=payment-plans', label: 'Payment Plans' },
+                            { href: '/dashboard/masters?tab=charges', label: 'Cost Sheet Charges' },
+                            { href: '/dashboard/masters?tab=lead-status', label: 'Lead Status' },
+                            { href: '/dashboard/masters?tab=lead-source', label: 'Lead Source' },
+                          ].map((sub) => {
+                            const subActive =
+                              sub.href === '/dashboard/status-master'
+                                ? pathname === '/dashboard/status-master'
+                                : false;
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                  subActive
+                                    ? 'bg-white/10 text-orange-400 font-semibold'
+                                    : 'text-slate-400 hover:bg-white/5 hover:text-orange-400'
+                                )}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
+                                {sub.label}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
 
                 if (item.href === '/dashboard/settings') {
                   const activeLabel =
@@ -324,15 +545,75 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           {[
                             { href: '/dashboard/settings?tab=project', label: 'Project Setting' },
                             { href: '/dashboard/settings?tab=application', label: 'Application Setting' },
-                            {
-                              href: '/dashboard/settings?tab=payment-plans',
-                              label: 'Payment Plan Maintenance',
-                            },
                             { href: '/dashboard/web-settings', label: 'Web Settings' },
                           ].map((sub) => {
                             const subActive =
                               sub.href === '/dashboard/web-settings' &&
                               pathname.startsWith('/dashboard/web-settings');
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                  subActive
+                                    ? 'bg-white/10 text-orange-400 font-semibold'
+                                    : 'text-slate-400 hover:bg-white/5 hover:text-orange-400'
+                                )}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
+                                {sub.label}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (item.href === '/dashboard/users') {
+                  return (
+                    <div key={item.href} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setUsersOpen((o) => !o)}
+                        title={collapsed ? 'Users & Roles' : undefined}
+                        className={cn(
+                          'w-full group flex items-center justify-between gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors',
+                          collapsed && 'justify-center px-2',
+                          active
+                            ? 'bg-[#24569A]/50 text-white border-l-2 border-[#F28C00]'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        )}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-white' : 'text-slate-400 group-hover:text-orange-400'
+                            )}
+                          />
+                          {!collapsed && <span className="truncate">Users &amp; Roles</span>}
+                        </span>
+                        {!collapsed && (
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform',
+                              usersOpen && 'rotate-180'
+                            )}
+                          />
+                        )}
+                      </button>
+
+                      {usersOpen && !collapsed && (
+                        <div className="pl-7 space-y-1">
+                          {[
+                            { href: '/dashboard/users', label: 'Staff Accounts' },
+                            { href: '/dashboard/roles', label: 'Roles & Permissions' },
+                          ].map((sub) => {
+                            const subActive = pathname.startsWith(sub.href);
                             return (
                               <Link
                                 key={sub.href}
@@ -493,14 +774,69 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
 
-            <Link
-              href="/dashboard/enquiries"
-              className="relative p-2 rounded-xl hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-              title="Sales Enquiries"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-orange-500" />
-            </Link>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((o) => !o)}
+                className="relative p-2 rounded-xl hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                title="Lead Notifications & Alerts"
+              >
+                <Bell className="h-4 w-4" />
+                {notifications.some((n) => !n.isRead) && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] font-extrabold flex items-center justify-center">
+                    {notifications.filter((n) => !n.isRead).length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card shadow-xl z-40 overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-border flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-foreground">
+                        Notifications ({notifications.filter((n) => !n.isRead).length} Unread)
+                      </span>
+                      <Link
+                        href="/dashboard/leads-automation"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[10px] font-bold text-[var(--theme-accent)] hover:underline"
+                      >
+                        Automation →
+                      </Link>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-border/70">
+                      {notifications.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-muted-foreground">No notifications yet.</p>
+                      ) : (
+                        notifications.slice(0, 10).map((n) => (
+                          <div
+                            key={n.id}
+                            onClick={async () => {
+                              if (!n.isRead) {
+                                await apiFetch(`/lead-automation/notifications/${n.id}/read`, {
+                                  method: 'PATCH',
+                                }).catch(() => {});
+                                setNotifications((prev) =>
+                                  prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x))
+                                );
+                              }
+                            }}
+                            className={cn(
+                              'px-3.5 py-2.5 cursor-pointer hover:bg-muted/50 text-xs',
+                              !n.isRead && 'bg-amber-50/50 dark:bg-amber-950/15'
+                            )}
+                          >
+                            <p className="font-bold text-foreground">{n.title}</p>
+                            <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             <div className="relative ml-1">
               <button
@@ -522,14 +858,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setProfileMenuOpen(false)} />
                   <div className="absolute right-0 top-full mt-2 z-40 w-48 rounded-xl border border-border bg-card p-1.5 shadow-xl">
-                    <Link
-                      href="/dashboard/settings"
-                      onClick={() => setProfileMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-muted"
-                    >
-                      <Settings className="h-3.5 w-3.5 text-muted-foreground" />
-                      Settings & Plans
-                    </Link>
+                    {(!roleModules || roleModules.settings !== false) && (
+                      <Link
+                        href="/dashboard/settings"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-muted"
+                      >
+                        <Settings className="h-3.5 w-3.5 text-muted-foreground" />
+                        Settings & Plans
+                      </Link>
+                    )}
                     <button
                       onClick={handleLogout}
                       className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
