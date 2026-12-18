@@ -18,6 +18,10 @@ import enquiriesRoutes from './routes/enquiries.routes';
 import agentsRoutes from './routes/agents.routes';
 import settingsRoutes from './routes/settings.routes';
 import resourcesRoutes from './routes/resources.routes';
+import leadAutomationRoutes from './routes/lead-automation.routes';
+import adsManagerRoutes from './routes/ads-manager.routes';
+import socialMediaRoutes from './routes/social-media.routes';
+import { startSocialBackgroundScheduler } from './services/social-media.service';
 
 export function createApp() {
   const app = express();
@@ -64,6 +68,10 @@ export function createApp() {
   app.use('/api/v1/enquiries', enquiriesRoutes);
   app.use('/api/v1/agents', agentsRoutes);
   app.use('/api/v1/settings', settingsRoutes);
+  app.use('/api/v1/lead-automation', leadAutomationRoutes);
+  app.use('/api/v1/ads-manager', adsManagerRoutes);
+  app.use('/api/v1/social', socialMediaRoutes);
+  startSocialBackgroundScheduler();
   app.use('/api/v1', resourcesRoutes);
 
   app.use(errorHandler);

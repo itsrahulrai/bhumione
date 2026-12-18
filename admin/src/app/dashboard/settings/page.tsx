@@ -7,6 +7,7 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { MediaStoragePanel } from '@/components/settings/MediaStoragePanel';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/api';
@@ -52,6 +53,7 @@ const TABS = [
   { id: 'project', label: 'Project Setting' },
   { id: 'application', label: 'Application Setting' },
   { id: 'payment-plans', label: 'Payment Plan Maintenance' },
+  { id: 'storage', label: 'Media Storage (R2 / S3 / Cloudinary)' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -696,6 +698,9 @@ function SettingsInner() {
             </Card>
           </div>
         )}
+
+        {/* 4. MEDIA STORAGE (R2 / S3 / CLOUDINARY) */}
+        {activeTab === 'storage' && <MediaStoragePanel />}
 
       </div>
 

@@ -729,29 +729,44 @@ export default function PropertyWorkspacePage() {
   return (
     <AdminShell>
       <div className="space-y-5">
-        {/* Sharp Colorful Project Header Banner */}
-        <div className="rounded-lg bg-gradient-to-r from-[#142746] via-[#1B3A6B] to-[#24569A] border-b-2 border-[#F28C00] p-5 text-white shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1.5">
+        {/* Executive Dark Navy Project Header */}
+        <div className="rounded-xl bg-gradient-to-r from-[#0F1E36] via-[#142746] to-[#1B355B] px-6 py-5 text-white shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-3">
             <Link
               href="/dashboard/properties"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-[#F28C00] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Property List
             </Link>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider shadow-xs',
+                property.status === 'completed'
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-amber-400 text-[#142746]'
+              )}
+            >
+              <span
+                className={cn(
+                  'h-1.5 w-1.5 rounded-full',
+                  property.status === 'completed' ? 'bg-white' : 'bg-[#142746]'
+                )}
+              />
+              {property.status.replace(/_/g, ' ')}
+            </span>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <div className="space-y-1">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                 {property.projectName}
               </h1>
-              <span className="inline-flex items-center rounded px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide bg-[#F28C00] text-white">
-                {property.status.replace(/_/g, ' ')}
-              </span>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {property.locality} • {property.projectType} • RERA:{' '}
+                <span className="font-mono font-semibold text-amber-300">{property.reraNumber}</span>
+              </p>
             </div>
-            <p className="text-xs text-slate-200/90">
-              {property.locality} • {property.projectType} • RERA:{' '}
-              <span className="font-mono text-amber-300">{property.reraNumber}</span>
-            </p>
-          </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
@@ -759,29 +774,37 @@ export default function PropertyWorkspacePage() {
                 label: 'Towers',
                 val: property.towers.length,
                 icon: Building2,
-                iconBg: 'bg-[#F28C00] text-white',
-                border: 'border-l-[#F28C00]',
+                cardCls: 'bg-amber-50 border-amber-200',
+                iconCls: 'bg-amber-100 text-amber-700 border-amber-200',
+                valCls: 'text-amber-950',
+                lblCls: 'text-amber-800',
               },
               {
                 label: 'Categories',
                 val: property.unitCategories.length,
                 icon: LayoutGrid,
-                iconBg: 'bg-[#24569A] text-white',
-                border: 'border-l-[#24569A]',
+                cardCls: 'bg-blue-50 border-blue-200',
+                iconCls: 'bg-blue-100 text-blue-700 border-blue-200',
+                valCls: 'text-blue-950',
+                lblCls: 'text-blue-800',
               },
               {
                 label: 'Floors',
                 val: property.floors.length,
                 icon: Layers,
-                iconBg: 'bg-emerald-600 text-white',
-                border: 'border-l-emerald-600',
+                cardCls: 'bg-emerald-50 border-emerald-200',
+                iconCls: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                valCls: 'text-emerald-950',
+                lblCls: 'text-emerald-800',
               },
               {
                 label: 'Units',
                 val: property.plots.length,
                 icon: List,
-                iconBg: 'bg-indigo-600 text-white',
-                border: 'border-l-indigo-600',
+                cardCls: 'bg-violet-50 border-violet-200',
+                iconCls: 'bg-violet-100 text-violet-700 border-violet-200',
+                valCls: 'text-violet-950',
+                lblCls: 'text-violet-800',
               },
             ].map((s) => {
               const Icon = s.icon;
@@ -789,24 +812,25 @@ export default function PropertyWorkspacePage() {
                 <div
                   key={s.label}
                   className={cn(
-                    'rounded-md bg-white border border-white/90 border-l-4 px-3.5 py-2.5 flex items-center gap-3 min-w-[116px] shadow-sm',
-                    s.border
+                    'rounded-xl border px-4 py-3 flex items-center gap-3 min-w-[136px] shadow-xs',
+                    s.cardCls
                   )}
                 >
-                  <div className={cn('h-8 w-8 rounded-md flex items-center justify-center shrink-0', s.iconBg)}>
-                    <Icon className="h-4 w-4" />
+                  <div className={cn('h-10 w-10 rounded-xl border flex items-center justify-center shrink-0', s.iconCls)}>
+                    <Icon className="h-4.5 w-4.5" />
                   </div>
                   <div className="text-left">
-                    <p className="text-base font-extrabold text-[#142746] leading-none tabular-nums">
+                    <p className={cn('text-xl font-extrabold leading-none tracking-tight tabular-nums', s.valCls)}>
                       {s.val}
                     </p>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-1">
+                    <p className={cn('text-xs font-semibold mt-1 leading-none', s.lblCls)}>
                       {s.label}
                     </p>
                   </div>
                 </div>
               );
             })}
+          </div>
           </div>
         </div>
 

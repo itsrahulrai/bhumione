@@ -255,6 +255,7 @@ const userSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6).optional(),
   role: z.enum(['superadmin', 'admin', 'salescrm', 'crmuser', 'guest']).default('crmuser'),
+  customRole: z.string().optional().nullable(),
   status: z.enum(['active', 'inactive']).default('active'),
 });
 
@@ -273,6 +274,7 @@ router.get(
         designation: true,
         email: true,
         role: true,
+        customRole: true,
         status: true,
         createdAt: true,
       },
@@ -302,6 +304,7 @@ router.post(
         email: true,
         designation: true,
         role: true,
+        customRole: true,
         status: true,
       },
     });
@@ -330,6 +333,7 @@ router.patch(
         email: true,
         designation: true,
         role: true,
+        customRole: true,
         status: true,
       },
     });
@@ -450,7 +454,17 @@ router.get(
       prisma.plot.findUnique({
         where: { id: customer.plotNumber },
         include: {
-          property: { select: { id: true, projectName: true, address: true, city: true } },
+          property: {
+            select: {
+              id: true,
+              projectName: true,
+              address: true,
+              city: true,
+              projectAmenities: true,
+              projectFeatures: true,
+              reraNumber: true,
+            },
+          },
           tower: { select: { id: true, towerName: true } },
           floor: { select: { id: true, floorNumber: true, floorName: true } },
           unitCategory: {

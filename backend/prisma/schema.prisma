@@ -85,6 +85,7 @@ model User {
   image           String?        @db.Text
   password        String
   role            Role           @default(crmuser)
+  customRole      String?        @map("custom_role")
   status          UserStatus     @default(active)
   otp             String?
   otpExpiry       DateTime?      @map("otp_expiry")
@@ -349,9 +350,25 @@ model Enquiry {
   tower           Tower            @relation(fields: [towerId], references: [id], onDelete: Cascade)
   flat            Plot             @relation(fields: [flatId], references: [id], onDelete: Cascade)
   histories       EnquiryHistory[]
+  campaignId      Int?             @map("campaign_id")
+  utmSource       String?          @map("utm_source")
+  utmMedium       String?          @map("utm_medium")
+  utmCampaign     String?          @map("utm_campaign")
+  qualificationScore Int           @default(50) @map("qualification_score")
+  buyingIntent    String           @default("medium") @map("buying_intent")
+  preferredLocation String?        @map("preferred_location")
+  preferredConfig String?          @map("preferred_config")
+  journeyStage    String           @default("lead_generated") @map("journey_stage")
+  quotedAmount    Decimal?         @db.Decimal(14, 2) @map("quoted_amount")
+  negotiatedAmount Decimal?        @db.Decimal(14, 2) @map("negotiated_amount")
+  bookedAmount    Decimal?         @db.Decimal(14, 2) @map("booked_amount")
+  negotiationNotes String?         @db.Text @map("negotiation_notes")
+  campaign        AdCampaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  siteVisits      SiteVisit[]
 
   @@index([assignId])
   @@index([propertyId])
+  @@index([campaignId])
   @@map("enquiries")
 }
 
@@ -598,4 +615,236 @@ model Media {
 
   @@index([propertyId])
   @@map("media")
+}
+
+model LeadAutomationSetting {
+  id                       Int      @id @default(1)
+  assignmentMode           String   @default("auto") @map("assignment_mode")
+  distributionStrategy     String   @default("workload_performance") @map("distribution_strategy")
+  hybridStartTime          String   @default("09:30") @map("hybrid_start_time")
+  hybridEndTime            String   @default("19:00") @map("hybrid_end_time")
+  maxLeadsPerExecutive     Int      @default(25) @map("max_leads_per_executive")
+  roundRobinCursor         Int      @default(0) @map("round_robin_cursor")
+  followUpAlertEnabled     Boolean  @default(true) @map("follow_up_alert_enabled")
+  reminderBeforeMinutes    Int      @default(30) @map("reminder_before_minutes")
+  missedAlertAfterMinutes  Int      @default(30) @map("missed_alert_after_minutes")
+  escalateToManager        Boolean  @default(true) @map("escalate_to_manager")
+  autoReassignInactive     Boolean  @default(true) @map("auto_reassign_inactive")
+  autoPriorityEnabled      Boolean  @default(true) @map("auto_priority_enabled")
+  executiveConfigsJson     Json?    @map("executive_configs_json")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  @@map("lead_automation_settings")
+}
+
+model LeadNotification {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  enquiryId Int?     @map("enquiry_id")
+  type      String
+  title     String
+  message   String   @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, isRead])
+  @@index([enquiryId])
+  @@map("lead_notifications")
+}
+
+model RolePermission {
+  id          Int      @id @default(autoincrement())
+  role        String   @unique
+  baseRole    Role     @default(crmuser) @map("base_role")
+  level       Int      @default(40)
+  isSystem    Boolean  @default(false) @map("is_system")
+  label       String
+  description String?  @db.VarChar(255)
+  dataScope   String   @default("own") @map("data_scope")
+  modules     Json
+  widgets     Json
+  actions     Json?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("role_permissions")
+}
+
+model AdCampaign {
+  id          Int         @id @default(autoincrement())
+  name        String
+  channel     String      @default("meta_ads")
+  objective   String      @default("lead_generation")
+  status      String      @default("active")
+  propertyId  Int?        @map("property_id")
+  budget      Decimal     @default(0) @db.Decimal(14, 2)
+  spent       Decimal     @default(0) @db.Decimal(14, 2)
+  impressions Int         @default(0)
+  clicks      Int         @default(0)
+  utmSource   String?     @map("utm_source")
+  utmMedium   String?     @map("utm_medium")
+  utmCampaign String?     @map("utm_campaign")
+  landingUrl  String?     @map("landing_url")
+  startDate   DateTime?   @map("start_date")
+  endDate     DateTime?   @map("end_date")
+  autoAssign  Boolean     @default(true) @map("auto_assign")
+  createdBy          Int?        @map("created_by")
+  externalCampaignId String?     @map("external_campaign_id")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  enquiries   Enquiry[]
+  siteVisits  SiteVisit[]
+
+  @@index([channel, status])
+  @@index([propertyId])
+  @@map("ad_campaigns")
+}
+
+model SiteVisit {
+  id             Int         @id @default(autoincrement())
+  enquiryId      Int         @map("enquiry_id")
+  campaignId     Int?        @map("campaign_id")
+  propertyId     Int?        @map("property_id")
+  executiveId    Int?        @map("executive_id")
+  scheduledAt    DateTime    @map("scheduled_at")
+  status         String      @default("scheduled")
+  attendance     String      @default("pending")
+  pickupRequired Boolean     @default(false) @map("pickup_required")
+  feedback       String?     @db.Text
+  interestRating Int?        @map("interest_rating")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  enquiry        Enquiry     @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  campaign       AdCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([enquiryId])
+  @@index([campaignId])
+  @@index([executiveId, scheduledAt])
+  @@map("site_visits")
+}
+
+model AdIntegration {
+  id              Int       @id @default(autoincrement())
+  platform        String    @unique
+  accountName     String    @map("account_name")
+  adAccountId     String    @map("ad_account_id")
+  pageId          String?   @map("page_id")
+  accessToken     String?   @map("access_token") @db.Text
+  webhookSecret   String    @map("webhook_secret")
+  status          String    @default("connected")
+  lastSyncedAt    DateTime? @map("last_synced_at")
+  lastSyncMessage String?   @map("last_sync_message") @db.Text
+  createdBy       Int?      @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("ad_integrations")
+}
+
+model SocialAccount {
+  id                    Int                @id @default(autoincrement())
+  tenantId              Int                @default(1) @map("tenant_id")
+  platform              String             // facebook_page | instagram_business | linkedin_page | youtube_channel
+  externalAccountId     String             @map("external_account_id")
+  accountName           String             @map("account_name")
+  username              String?
+  avatarUrl             String?            @map("avatar_url") @db.Text
+  category              String?
+  followersCount        Int                @default(0) @map("followers_count")
+  encryptedAccessToken  String?            @map("encrypted_access_token") @db.Text
+  encryptedRefreshToken String?            @map("encrypted_refresh_token") @db.Text
+  tokenExpiresAt        DateTime?          @map("token_expires_at")
+  grantedScopes         String?            @map("granted_scopes") @db.Text
+  capabilities          String?            @db.Text
+  status                String             @default("connected") // connected | expired | error | disconnected
+  lastError             String?            @map("last_error") @db.Text
+  lastSyncedAt          DateTime?          @map("last_synced_at")
+  adIntegrationId       Int?               @map("ad_integration_id")
+  metaBusinessId        String?            @map("meta_business_id")
+  createdBy             Int?               @map("created_by")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  postTargets           SocialPostTarget[]
+  activityLogs          SocialActivityLog[]
+
+  @@unique([tenantId, platform, externalAccountId])
+  @@index([tenantId, status])
+  @@index([adIntegrationId])
+  @@map("social_accounts")
+}
+
+model SocialMediaAsset {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int      @default(1) @map("tenant_id")
+  propertyId  Int?     @map("property_id")
+  fileName    String   @map("file_name")
+  mimeType    String   @map("mime_type")
+  mediaType   String   @map("media_type") // image | video
+  url         String   @db.Text
+  sizeBytes   Int      @default(0) @map("size_bytes")
+  width       Int?
+  height      Int?
+  durationSec Int?     @map("duration_sec")
+  createdBy   Int?     @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, propertyId])
+  @@map("social_media_assets")
+}
+
+model SocialPost {
+  id            Int                @id @default(autoincrement())
+  tenantId      Int                @default(1) @map("tenant_id")
+  propertyId    Int?               @map("property_id")
+  caption       String             @db.Text
+  hashtags      String?            @db.Text
+  mediaAssetIds String?            @map("media_asset_ids") @db.Text
+  status        String             @default("draft") // draft | scheduled | publishing | published | partially_failed | failed
+  scheduledAt   DateTime?          @map("scheduled_at")
+  publishedAt   DateTime?          @map("published_at")
+  createdBy     Int?               @map("created_by")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  targets       SocialPostTarget[]
+
+  @@index([tenantId, status, scheduledAt])
+  @@index([propertyId])
+  @@map("social_posts")
+}
+
+model SocialPostTarget {
+  id                  Int           @id @default(autoincrement())
+  postId              Int           @map("post_id")
+  socialAccountId     Int           @map("social_account_id")
+  platform            String
+  externalPostId      String?       @map("external_post_id")
+  status              String        @default("pending") // pending | publishing | published | failed
+  errorMessage        String?       @map("error_message") @db.Text
+  publishedAt         DateTime?     @map("published_at")
+  reach               Int           @default(0)
+  impressions         Int           @default(0)
+  likes               Int           @default(0)
+  comments            Int           @default(0)
+  shares              Int           @default(0)
+  engagementRate      Float         @default(0) @map("engagement_rate")
+  lastAnalyticsSyncAt DateTime?     @map("last_analytics_sync_at")
+  post                SocialPost    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount       SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([socialAccountId])
+  @@map("social_post_targets")
+}
+
+model SocialActivityLog {
+  id              Int            @id @default(autoincrement())
+  tenantId        Int            @default(1) @map("tenant_id")
+  socialAccountId Int?           @map("social_account_id")
+  action          String
+  status          String         @default("info") // info | success | warning | error
+  details         String?        @db.Text
+  createdAt       DateTime       @default(now()) @map("created_at")
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("social_activity_logs")
 }

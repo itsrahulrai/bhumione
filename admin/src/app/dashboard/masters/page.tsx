@@ -18,12 +18,14 @@ import {
   ReceiptIndianRupee,
   Landmark,
   Wallet,
+  MapPin,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
+import { apiFetch } from '@/lib/api';
 import {
   DEFAULT_AMENITIES,
   DEFAULT_BANK_PARTNERS,
@@ -56,7 +58,8 @@ type MasterTab =
   | 'facing'
   | 'charges'
   | 'banks'
-  | 'payment-modes';
+  | 'payment-modes'
+  | 'states-cities';
 
 function SwitchToggle({
   checked,
@@ -122,17 +125,50 @@ function MastersContent() {
   const [newPayMode, setNewPayMode] = useState('');
   const [newPayRef, setNewPayRef] = useState(true);
 
+  const [dbStates, setDbStates] = useState<Array<{ id: number; name: string }>>([]);
+  const [dbCities, setDbCities] = useState<Array<{ id: number; city: string; stateId: number }>>([]);
+  const [selectedStateId, setSelectedStateId] = useState<string>('');
+  const [newStateName, setNewStateName] = useState('');
+  const [newCityName, setNewCityName] = useState('');
+  const [citySearch, setCitySearch] = useState('');
+  const [geoBusy, setGeoBusy] = useState(false);
+
+  async function loadGeoMasters() {
+    try {
+      const res = await apiFetch<{
+        states: Array<{ id: number; name: string }>;
+        cities: Array<{ id: number; city: string; stateId: number }>;
+      }>('/settings/masters');
+      setDbStates(res.states || []);
+      setDbCities(res.cities || []);
+      if (!selectedStateId && res.states?.length > 0) {
+        setSelectedStateId(String(res.states[0].id));
+      }
+    } catch {
+      // Ignore silent load errors
+    }
+  }
+
   useEffect(() => {
     setSettings(loadWebSettings());
+    loadGeoMasters();
   }, []);
 
   useEffect(() => {
     const tab = searchParams.get('tab') as MasterTab | null;
     if (
       tab &&
-      ['lead-status', 'lead-source', 'amenities', 'unit-types', 'facing', 'charges', 'banks', 'payment-modes'].includes(
-        tab
-      )
+      [
+        'lead-status',
+        'lead-source',
+        'amenities',
+        'unit-types',
+        'facing',
+        'charges',
+        'banks',
+        'payment-modes',
+        'states-cities',
+      ].includes(tab)
     ) {
       setActiveTab(tab);
     }
@@ -195,40 +231,59 @@ function MastersContent() {
           </div>
         </div>
 
-        {/* Underline Tabs */}
-        <div className="flex items-center gap-1 border-b border-border overflow-x-auto thin-scrollbar">
-          {(
-            [
-              { id: 'lead-status', label: `Lead Status (${leadStatuses.length})`, icon: Tag },
-              { id: 'lead-source', label: `Lead Source (${leadSources.length})`, icon: Share2 },
-              { id: 'amenities', label: `Amenities (${amenities.length})`, icon: Sparkles },
-              { id: 'unit-types', label: `Unit Types (${unitTypes.length})`, icon: Home },
-              { id: 'facing', label: `Facing (${unitFacings.length})`, icon: Compass },
-              { id: 'charges', label: `Cost Sheet Charges (${chargeHeads.length})`, icon: ReceiptIndianRupee },
-              { id: 'banks', label: `Banks & APF (${bankPartners.length})`, icon: Landmark },
-              { id: 'payment-modes', label: `Payment Modes (${paymentModes.length})`, icon: Wallet },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap',
-                  active
-                    ? 'border-[var(--theme-accent)] text-black dark:text-white'
-                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'
-                )}
-              >
-                <Icon className={cn('h-3.5 w-3.5', active && 'text-[var(--theme-accent)]')} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Left Vertical Sidebar + Right Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <aside className="lg:col-span-3 rounded-xl border border-border bg-card p-2 space-y-1 shadow-2xs lg:sticky lg:top-4">
+            <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Master Categories
+            </div>
+            {(
+              [
+                { id: 'lead-status', label: 'Lead Status', count: leadStatuses.length, icon: Tag },
+                { id: 'lead-source', label: 'Lead Source', count: leadSources.length, icon: Share2 },
+                { id: 'amenities', label: 'Amenities', count: amenities.length, icon: Sparkles },
+                { id: 'unit-types', label: 'Unit Types', count: unitTypes.length, icon: Home },
+                { id: 'facing', label: 'Facing', count: unitFacings.length, icon: Compass },
+                { id: 'charges', label: 'Cost Sheet Charges', count: chargeHeads.length, icon: ReceiptIndianRupee },
+                { id: 'banks', label: 'Banks & APF', count: bankPartners.length, icon: Landmark },
+                { id: 'payment-modes', label: 'Payment Modes', count: paymentModes.length, icon: Wallet },
+                { id: 'states-cities', label: 'States & Cities', count: dbStates.length, icon: MapPin },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors text-left',
+                    active
+                      ? 'bg-[#142746] text-white shadow-2xs'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-amber-300' : 'text-slate-400')} />
+                    <span className="truncate">{tab.label}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0',
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
+
+          <div className="lg:col-span-9 min-w-0 space-y-5">
 
         {/* 1. LEAD STATUS */}
         {activeTab === 'lead-status' && (
@@ -758,6 +813,215 @@ function MastersContent() {
             </CardContent>
           </Card>
         )}
+
+        {/* 9. STATES & CITIES */}
+        {activeTab === 'states-cities' && (
+          <Card>
+            <CardHeader className="pb-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-sm font-extrabold">State &amp; City Master</CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Manage Indian States and Cities used in Projects, Leads &amp; Customers ({dbStates.length} States, {dbCities.length} Cities).
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={geoBusy}
+                onClick={async () => {
+                  setGeoBusy(true);
+                  try {
+                    const res = await apiFetch<{ statesAdded: number; citiesAdded: number }>('/settings/masters/seed-india', {
+                      method: 'POST',
+                    });
+                    await loadGeoMasters();
+                    toast({
+                      title: 'India Master Synced',
+                      description: `Added ${res.statesAdded} states and ${res.citiesAdded} cities.`,
+                    });
+                  } catch (err) {
+                    toast({ title: 'Sync Failed', description: (err as Error).message, type: 'error' });
+                  } finally {
+                    setGeoBusy(false);
+                  }
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5 mr-1" /> Sync All India States &amp; Cities
+              </Button>
+            </CardHeader>
+            <CardContent className="p-4 space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Add State */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const clean = newStateName.trim();
+                    if (!clean) return;
+                    setGeoBusy(true);
+                    try {
+                      const created = await apiFetch<{ id: number; name: string }>('/settings/masters/states', {
+                        method: 'POST',
+                        body: JSON.stringify({ name: clean }),
+                      });
+                      setNewStateName('');
+                      await loadGeoMasters();
+                      setSelectedStateId(String(created.id));
+                      toast({ title: 'State Added', description: `"${created.name}" added to master.` });
+                    } catch (err) {
+                      toast({ title: 'Cannot Add State', description: (err as Error).message, type: 'error' });
+                    } finally {
+                      setGeoBusy(false);
+                    }
+                  }}
+                  className="flex items-end gap-2 rounded-xl border border-border bg-slate-50/70 dark:bg-slate-900/40 p-3"
+                >
+                  <div className="flex-1">
+                    <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Add New State</label>
+                    <Input
+                      value={newStateName}
+                      onChange={(e) => setNewStateName(e.target.value)}
+                      placeholder="e.g. Telangana"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" className="h-9" disabled={geoBusy}>
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add State
+                  </Button>
+                </form>
+
+                {/* Add City */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const clean = newCityName.trim();
+                    if (!clean || !selectedStateId) return;
+                    setGeoBusy(true);
+                    try {
+                      const created = await apiFetch<{ id: number; city: string }>('/settings/masters/cities', {
+                        method: 'POST',
+                        body: JSON.stringify({ city: clean, stateId: Number(selectedStateId) }),
+                      });
+                      setNewCityName('');
+                      await loadGeoMasters();
+                      toast({ title: 'City Added', description: `"${created.city}" added.` });
+                    } catch (err) {
+                      toast({ title: 'Cannot Add City', description: (err as Error).message, type: 'error' });
+                    } finally {
+                      setGeoBusy(false);
+                    }
+                  }}
+                  className="flex items-end gap-2 rounded-xl border border-border bg-slate-50/70 dark:bg-slate-900/40 p-3"
+                >
+                  <div className="w-44">
+                    <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">State</label>
+                    <select
+                      value={selectedStateId}
+                      onChange={(e) => setSelectedStateId(e.target.value)}
+                      className="flex h-9 w-full rounded-md border border-input bg-card px-2.5 text-xs font-medium"
+                    >
+                      {dbStates.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex-1">
+                    <label className="block text-[10px] font-bold uppercase text-black dark:text-white mb-1">Add City</label>
+                    <Input
+                      value={newCityName}
+                      onChange={(e) => setNewCityName(e.target.value)}
+                      placeholder="e.g. Bhagalpur"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" className="h-9" disabled={geoBusy}>
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add City
+                  </Button>
+                </form>
+              </div>
+
+              {/* Filter & List */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div className="lg:col-span-4 rounded-xl border border-border p-3 space-y-2 max-h-[380px] overflow-y-auto">
+                  <div className="text-xs font-bold text-[#142746] dark:text-white px-1 pb-1 border-b border-border">
+                    States ({dbStates.length})
+                  </div>
+                  {dbStates.map((st) => {
+                    const count = dbCities.filter((c) => c.stateId === st.id).length;
+                    const active = String(st.id) === selectedStateId;
+                    return (
+                      <div
+                        key={st.id}
+                        onClick={() => setSelectedStateId(String(st.id))}
+                        className={cn(
+                          'flex items-center justify-between rounded-lg px-3 py-2 text-xs cursor-pointer transition',
+                          active
+                            ? 'bg-[#142746] text-white font-semibold'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        )}
+                      >
+                        <span className="truncate">{st.name}</span>
+                        <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-bold', active ? 'bg-white/20 text-white' : 'bg-slate-200/70 text-slate-600')}>
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="lg:col-span-8 rounded-xl border border-border p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
+                    <div className="text-xs font-bold text-[#142746] dark:text-white">
+                      Cities in {dbStates.find((s) => String(s.id) === selectedStateId)?.name || 'Selected State'}
+                    </div>
+                    <Input
+                      value={citySearch}
+                      onChange={(e) => setCitySearch(e.target.value)}
+                      placeholder="Filter cities..."
+                      className="h-8 w-48 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 max-h-[310px] overflow-y-auto">
+                    {dbCities
+                      .filter(
+                        (c) =>
+                          String(c.stateId) === selectedStateId &&
+                          (!citySearch.trim() || c.city.toLowerCase().includes(citySearch.trim().toLowerCase()))
+                      )
+                      .map((c) => (
+                        <span
+                          key={c.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                        >
+                          {c.city}
+                          <button
+                            type="button"
+                            title="Delete City"
+                            onClick={async () => {
+                              try {
+                                await apiFetch(`/settings/masters/cities/${c.id}`, { method: 'DELETE' });
+                                await loadGeoMasters();
+                                toast({ title: 'City Removed', description: `"${c.city}" deleted.` });
+                              } catch (err) {
+                                toast({ title: 'Cannot Delete', description: (err as Error).message, type: 'error' });
+                              }
+                            }}
+                            className="text-slate-400 hover:text-rose-600"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+          </div>
+        </div>
       </div>
     </AdminShell>
   );

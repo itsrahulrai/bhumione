@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -28,6 +29,7 @@ function signAccessToken(user: { id: number; email: string; role: string }): str
 function signRefreshToken(user: { id: number; email: string; role: string }): string {
   return jwt.sign({ id: user.id, email: user.email, role: user.role }, env.JWT_REFRESH_SECRET, {
     expiresIn: env.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    jwtid: crypto.randomUUID(),
   });
 }
 

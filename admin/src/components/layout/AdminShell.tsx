@@ -23,6 +23,7 @@ import {
   Maximize2,
   Minimize2,
   ChevronDown,
+  ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -33,6 +34,7 @@ import {
   Tag,
   Share2,
   Sparkles,
+  Rocket,
 } from 'lucide-react';
 import { apiFetch, getTokens, setTokens } from '@/lib/api';
 import {
@@ -70,6 +72,7 @@ const navGroups: NavGroup[] = [
     title: 'CRM FEATURES',
     items: [
       { href: '/dashboard/enquiries', label: 'Leads', icon: MessageSquareMore },
+      { href: '/dashboard/growth-engine', label: 'Growth Engine', icon: Rocket },
       { href: '/dashboard/properties', label: 'Projects', icon: Building2 },
       { href: '/dashboard/agents', label: 'Channel Partners', icon: Users },
     ],
@@ -90,6 +93,20 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+const growthEngineSubmenus: Array<{
+  href: string;
+  label: string;
+  modKey: string;
+  exact?: boolean;
+}> = [
+  { href: '/dashboard/growth-engine', label: 'Overview', modKey: 'ads_manager', exact: true },
+  { href: '/dashboard/growth-engine/campaigns', label: 'Campaigns', modKey: 'ads_manager' },
+  { href: '/dashboard/growth-engine/ad-accounts', label: 'Ad Accounts', modKey: 'ads_manager' },
+  { href: '/dashboard/growth-engine/lead-attribution', label: 'Lead Attribution', modKey: 'ads_manager' },
+  { href: '/dashboard/growth-engine/workflow-builder', label: 'Workflow Builder', modKey: 'leadsAutomation' },
+  { href: '/dashboard/growth-engine/execution-history', label: 'Execution History', modKey: 'leadsAutomation' },
+];
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -108,6 +125,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       pathname.startsWith('/dashboard/bulk-leads') ||
       pathname.startsWith('/dashboard/leads-automation')
   );
+  const isGrowthEnginePath =
+    pathname.startsWith('/dashboard/growth-engine') || pathname.startsWith('/dashboard/ads-manager');
+  const [growthEngineOpen, setGrowthEngineOpen] = useState(isGrowthEnginePath);
   const [settingsOpen, setSettingsOpen] = useState(
     pathname.startsWith('/dashboard/settings') || pathname.startsWith('/dashboard/web-settings')
   );
@@ -123,6 +143,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [userRole, setUserRole] = useState('Managing Director');
   const [roleModules, setRoleModules] = useState<Record<string, boolean> | null>(null);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
+
+  useEffect(() => {
+    if (isGrowthEnginePath) setGrowthEngineOpen(true);
+  }, [isGrowthEnginePath]);
 
   useEffect(() => {
     const initial = loadWebSettings();
@@ -260,11 +284,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }
 
+  const activeGrowthSub = growthEngineSubmenus.find((sub) =>
+    sub.exact ? pathname === sub.href : pathname === sub.href || pathname.startsWith(`${sub.href}/`)
+  );
+
   const activeLabel =
+    activeGrowthSub?.label ||
     navGroups
       .flatMap((g) => g.items)
       .find((i) => (i.href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(i.href)))
-      ?.label || 'Dashboard';
+      ?.label ||
+    'Dashboard';
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-background text-foreground">
@@ -318,6 +348,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 '/dashboard/bookings': 'booking',
                 '/dashboard/plots': 'plots',
                 '/dashboard/enquiries': 'leads',
+                '/dashboard/ads-manager': 'ads_manager',
                 '/dashboard/properties': 'projects',
                 '/dashboard/agents': 'agents',
                 '/dashboard/masters': 'masters',
@@ -327,6 +358,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               };
               const visibleItems = roleModules
                 ? group.items.filter((it) => {
+                    if (it.href === '/dashboard/growth-engine') {
+                      return growthEngineSubmenus.some((sub) => roleModules[sub.modKey] !== false);
+                    }
                     const key = moduleByHref[it.href];
                     return key ? roleModules[key] !== false : true;
                   })
@@ -350,6 +384,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     ? pathname.startsWith('/dashboard/enquiries') ||
                       pathname.startsWith('/dashboard/bulk-leads') ||
                       pathname.startsWith('/dashboard/leads-automation')
+                    : item.href === '/dashboard/growth-engine'
+                    ? isGrowthEnginePath
                     : item.href === '/dashboard/masters'
                     ? pathname.startsWith('/dashboard/masters') ||
                       pathname.startsWith('/dashboard/status-master')
@@ -405,6 +441,72 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                             .filter((sub) => (!roleModules ? true : roleModules[sub.modKey] !== false))
                             .map((sub) => {
                             const subActive = pathname.startsWith(sub.href);
+                            return (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={cn(
+                                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                  subActive
+                                    ? 'bg-white/10 text-orange-400 font-semibold'
+                                    : 'text-slate-400 hover:bg-white/5 hover:text-orange-400'
+                                )}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-orange-400/80" />
+                                {sub.label}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (item.href === '/dashboard/growth-engine') {
+                  const visibleGrowthSubs = growthEngineSubmenus.filter((sub) =>
+                    !roleModules ? true : roleModules[sub.modKey] !== false
+                  );
+                  return (
+                    <div key={item.href} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setGrowthEngineOpen((o) => !o)}
+                        title={collapsed ? item.label : undefined}
+                        className={cn(
+                          'w-full group flex items-center justify-between gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors',
+                          collapsed && 'justify-center px-2',
+                          active
+                            ? 'bg-[#24569A]/50 text-white border-l-2 border-[#F28C00]'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        )}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-white' : 'text-slate-400 group-hover:text-orange-400'
+                            )}
+                          />
+                          {!collapsed && <span className="truncate">Growth Engine</span>}
+                        </span>
+                        {!collapsed && (
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform',
+                              growthEngineOpen && 'rotate-180'
+                            )}
+                          />
+                        )}
+                      </button>
+
+                      {growthEngineOpen && !collapsed && (
+                        <div className="pl-7 space-y-1">
+                          {visibleGrowthSubs.map((sub) => {
+                            const subActive = sub.exact
+                              ? pathname === sub.href
+                              : pathname === sub.href || pathname.startsWith(`${sub.href}/`);
                             return (
                               <Link
                                 key={sub.href}
@@ -501,11 +603,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 }
 
                 if (item.href === '/dashboard/settings') {
-                  const activeLabel =
+                  const activeGrowthSub = growthEngineSubmenus.find((sub) =>
+    sub.exact ? pathname === sub.href : pathname === sub.href || pathname.startsWith(`${sub.href}/`)
+  );
+
+  const activeLabel =
+    activeGrowthSub?.label ||
     navGroups
       .flatMap((g) => g.items)
       .find((i) => (i.href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(i.href)))
-      ?.label || 'Dashboard';
+      ?.label ||
+    'Dashboard';
 
   return (
                     <div key={item.href} className="space-y-1">
@@ -637,11 +745,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   );
                 }
 
-                const activeLabel =
+                const activeGrowthSub = growthEngineSubmenus.find((sub) =>
+    sub.exact ? pathname === sub.href : pathname === sub.href || pathname.startsWith(`${sub.href}/`)
+  );
+
+  const activeLabel =
+    activeGrowthSub?.label ||
     navGroups
       .flatMap((g) => g.items)
       .find((i) => (i.href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(i.href)))
-      ?.label || 'Dashboard';
+      ?.label ||
+    'Dashboard';
 
   return (
                   <Link
@@ -733,12 +847,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <PanelLeftClose className="h-4 w-4" />
               )}
             </button>
-
-            <div className="hidden md:flex items-center gap-2 text-xs text-muted-foreground pr-2 border-r border-border">
-              <span className="font-semibold text-[#142746] dark:text-white">BhumiOne</span>
-              <span>/</span>
-              <span className="font-medium text-[#24569A] dark:text-sky-400">{activeLabel}</span>
-            </div>
 
             <form onSubmit={handleQuickSearch} className="relative flex-1 hidden sm:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -882,7 +990,53 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">
+          {/* Sleek Dashboard Area Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-4 inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-border bg-white/90 dark:bg-card px-3.5 py-2 text-xs shadow-2xs"
+          >
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#142746] dark:text-white hover:text-[#24569A] transition-colors"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5 text-amber-500" />
+              <span>BhumiOne</span>
+            </Link>
+            {activeGrowthSub && (
+              <>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                <Link
+                  href="/dashboard/growth-engine"
+                  className="font-medium text-slate-600 dark:text-slate-300 hover:text-[#142746] transition-colors"
+                >
+                  Growth Engine
+                </Link>
+              </>
+            )}
+            {!activeGrowthSub &&
+              (pathname.startsWith('/dashboard/enquiries') ||
+                pathname.startsWith('/dashboard/bulk-leads') ||
+                pathname.startsWith('/dashboard/leads-automation')) && (
+                <>
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                  <Link
+                    href="/dashboard/enquiries"
+                    className="font-medium text-slate-600 dark:text-slate-300 hover:text-[#142746] transition-colors"
+                  >
+                    Leads
+                  </Link>
+                </>
+              )}
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#142746]/8 dark:bg-sky-500/15 px-2 py-0.5 font-semibold text-[#142746] dark:text-sky-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {activeLabel}
+            </span>
+          </nav>
+
+          {children}
+        </main>
       </div>
     </div>
   );

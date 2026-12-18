@@ -2,7 +2,13 @@ import { Queue } from 'bullmq';
 import { env } from '../config/env';
 
 export interface CrmJobPayload {
-  type: 'enquiry_notification' | 'bulk_flats_generate' | 'call_reminder';
+  type:
+    | 'enquiry_notification'
+    | 'bulk_flats_generate'
+    | 'call_reminder'
+    | 'lead_followup_check'
+    | 'lead_escalation'
+    | 'lead_auto_reassign';
   data: Record<string, unknown>;
 }
 

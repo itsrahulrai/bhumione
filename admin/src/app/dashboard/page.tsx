@@ -23,7 +23,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api';
-import { getUnitTileMeta } from '@/lib/unit-tile';
+import {
+  DEFAULT_UNIT_STATUSES,
+  WEB_SETTINGS_EVENT,
+  loadWebSettings,
+  type UnitStatusConfig,
+  type WebSettings,
+} from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 interface SummaryData {
@@ -123,6 +129,24 @@ export default function DashboardPage() {
   >('All');
   const [error, setError] = useState('');
   const [range, setRange] = useState<'6M' | '1Y' | 'All'>('6M');
+  const [unitStatuses, setUnitStatuses] = useState<UnitStatusConfig[]>(DEFAULT_UNIT_STATUSES);
+
+  useEffect(() => {
+    const syncStatuses = (ws?: WebSettings) => {
+      const list = (ws || loadWebSettings()).unitStatuses || DEFAULT_UNIT_STATUSES;
+      setUnitStatuses(list);
+    };
+    syncStatuses();
+    const onUpdate = (e: Event) => syncStatuses((e as CustomEvent<WebSettings>).detail);
+    window.addEventListener(WEB_SETTINGS_EVENT, onUpdate);
+    return () => window.removeEventListener(WEB_SETTINGS_EVENT, onUpdate);
+  }, []);
+
+  const statusColorMap = useMemo(() => {
+    const m = new Map<string, UnitStatusConfig>();
+    for (const s of unitStatuses) m.set(s.key, s);
+    return m;
+  }, [unitStatuses]);
 
   useEffect(() => {
     Promise.all([
@@ -697,50 +721,42 @@ export default function DashboardPage() {
                 No units found for this selection.
               </p>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
                 {filteredPlots.slice(0, 16).map((u) => {
-                  const tile = getUnitTileMeta(u.status);
+                  const stMeta = statusColorMap.get(u.status) || {
+                    key: u.status,
+                    label: u.status === 'Posession' ? 'Possession' : u.status,
+                    color: '#15803D',
+                    enabled: true,
+                  };
                   return (
                     <Link
                       key={u.id}
                       href="/dashboard/plots"
-                      title={`${u.plotName} • ${u.property?.projectName || ''} (${u.status})`}
-                      className={cn(
-                        'group rounded-[3px] border p-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm flex flex-col justify-between gap-2.5',
-                        tile.card
-                      )}
+                      title={`${u.plotName} • ${u.property?.projectName || ''} (${stMeta.label})`}
+                      style={{ backgroundColor: stMeta.color }}
+                      className="group rounded-lg p-3 text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between gap-2"
                     >
                       <div className="space-y-0.5">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[13px] font-bold tracking-tight text-black dark:text-white truncate">
+                          <span className="text-[13px] font-extrabold tracking-tight text-white truncate">
                             {u.plotName}
                           </span>
-                          <ArrowRight className="h-3 w-3 text-black dark:text-white opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          <ArrowRight className="h-3 w-3 text-white opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                         </div>
-                        <p className="text-[11px] font-semibold text-black dark:text-white truncate">
+                        <p className="text-[10.5px] font-semibold text-white/90 truncate">
                           {u.property?.projectName || 'Project'}
                         </p>
                         {u.tower?.towerName && (
-                          <p className="text-[10px] font-medium text-black dark:text-white truncate">
+                          <p className="text-[10px] font-medium text-white/80 truncate">
                             {u.tower.towerName}
                           </p>
                         )}
                       </div>
 
-                      <div
-                        className={cn(
-                          'pt-2 border-t flex items-center justify-between',
-                          tile.divider
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 rounded-[2px] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide leading-none',
-                            tile.badge
-                          )}
-                        >
-                          <span className={cn('h-1.5 w-1.5 rounded-full', tile.dot)} />
-                          {u.status}
+                      <div className="pt-1.5 border-t border-white/20 flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 rounded bg-black/20 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide text-white leading-none">
+                          {stMeta.label}
                         </span>
                       </div>
                     </Link>

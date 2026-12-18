@@ -6,6 +6,14 @@ import { authenticate } from '../middlewares/auth.middleware';
 import { asyncHandler } from '../middlewares/error.middleware';
 import { validate } from '../middlewares/validate.middleware';
 import { enqueueCrmJob } from '../services/queue.service';
+import {
+  assignLeadWithLog,
+  evaluateLeadPriority,
+  getAutomationSettings,
+  pickSmartExecutive,
+  shouldAutoAssignNow,
+} from '../services/lead-automation.service';
+import { getEffectiveUserRolePermission } from '../services/role-permissions.service';
 
 const router = Router();
 
@@ -67,8 +75,15 @@ router.get(
   authenticate,
   asyncHandler(async (req, res) => {
     const status = req.query.status as string | undefined;
+    const rolePerms = await getEffectiveUserRolePermission(req.user?.id, req.user?.role);
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+    if (rolePerms.dataScope === 'own' && req.user?.id) {
+      where.assignId = req.user.id;
+    }
+
     const enquiries = await prisma.enquiry.findMany({
-      where: status ? { status: status as never } : undefined,
+      where: Object.keys(where).length > 0 ? (where as never) : undefined,
       include: {
         property: { select: { id: true, projectName: true } },
         tower: { select: { id: true, towerName: true } },
@@ -306,7 +321,21 @@ router.post(
   authenticate,
   validate(enquirySchema),
   asyncHandler(async (req, res) => {
-    const enquiry = await prisma.enquiry.create({ data: req.body });
+    const settings = await getAutomationSettings();
+    let targetAssignId = Number(req.body.assignId);
+    let wasAutoAssigned = false;
+
+    if (shouldAutoAssignNow(settings)) {
+      const smartExecId = await pickSmartExecutive(Number(req.body.propertyId));
+      if (smartExecId) {
+        targetAssignId = smartExecId;
+        wasAutoAssigned = true;
+      }
+    }
+
+    const enquiry = await prisma.enquiry.create({
+      data: { ...req.body, assignId: targetAssignId },
+    });
     const actorName = await getActorName(req.user?.id);
     await prisma.enquiryHistory.create({
       data: {
@@ -314,14 +343,17 @@ router.post(
         userId: req.user?.id ?? null,
         actorName,
         actionType: 'created',
-        title: 'Lead Created',
+        title: wasAutoAssigned ? 'Lead Created & Smart Auto-Assigned' : 'Lead Created',
         description: `Source: ${enquiry.sourceOfInquiry} | Budget: ₹${Number(enquiry.budget || 0).toLocaleString('en-IN')}${enquiry.remarks ? ` | Note: ${enquiry.remarks}` : ''}`,
         newValue: `${enquiry.status} / ${enquiry.salesStatus}`,
       },
     });
+    if (settings.autoPriorityEnabled) {
+      await evaluateLeadPriority(enquiry.id);
+    }
     await enqueueCrmJob({
       type: 'enquiry_notification',
-      data: { enquiryId: enquiry.id, email: enquiry.email },
+      data: { enquiryId: enquiry.id, email: enquiry.email, assignId: targetAssignId },
     });
     await invalidateCache('bhumione:*');
     res.status(201).json({ success: true, data: enquiry });
@@ -426,6 +458,29 @@ router.post(
     const created = await prisma.enquiry.createMany({ data: req.body.leads });
     await invalidateCache('bhumione:*');
     res.status(201).json({ success: true, data: { inserted: created.count } });
+  })
+);
+
+router.patch(
+  '/:id/assign',
+  authenticate,
+  validate(
+    z.object({
+      assignId: z.coerce.number().int().positive(),
+      mode: z.enum(['manual', 'auto', 'transfer', 'reassignment']).default('manual'),
+      reason: z.string().optional(),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const updated = await assignLeadWithLog({
+      enquiryId: id,
+      assignId: Number(req.body.assignId),
+      mode: req.body.mode,
+      actorUserId: req.user?.id,
+      reason: req.body.reason,
+    });
+    res.json({ success: true, data: updated });
   })
 );
 
